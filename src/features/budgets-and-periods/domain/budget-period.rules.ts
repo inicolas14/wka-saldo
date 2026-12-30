@@ -84,9 +84,9 @@ export function subPeriodDates({ month, year }: CalendarMonth, choice: SplitChoi
   return blocks;
 }
 
-/** Whether `today` is one of the period's days. */
-export function containsDate({ startDate, endDate }: PeriodDates, today: TransactionDate): boolean {
-  return startDate <= today && today <= endDate;
+/** Whether `date` is one of the days from the first to the last. */
+export function containsDate({ startDate, endDate }: PeriodDates, date: TransactionDate): boolean {
+  return startDate <= date && date <= endDate;
 }
 
 /**
