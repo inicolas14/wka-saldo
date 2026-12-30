@@ -21,8 +21,9 @@ Saldo tracks what comes in, what goes out and where the money lives. Monthly bud
 
 ## Scope
 
-- **Offline-first:** data stays on the device, with no backend or account.
-- **Single user, single currency:** no sharing, roles or currency conversion.
+- **Android only:** iOS and web are not supported.
+- **Offline-first:** data stays on the device, with no backend, account or cloud backup.
+- **Single user, single currency:** you choose the currency on first launch; no sharing, roles or currency conversion.
 - **In-app notifications only:** no push or email.
 - **Fixed report layouts:** no custom report builder.
 
@@ -50,7 +51,7 @@ bun install
 bunx expo start
 ```
 
-Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/), an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/) or an [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/).
+Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/) or an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/).
 
 ## Development
 
@@ -71,7 +72,7 @@ src/
   features/    One folder per module, layered as domain, application, infrastructure and ui
   shared/      Code used across modules
   providers/   App-level providers
-  test/        Test fakes
+  test/        Test helpers
 docs/          Specification and implementation plan
 ```
 

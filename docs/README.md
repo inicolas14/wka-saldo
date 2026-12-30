@@ -61,7 +61,7 @@ Period Frequency defines the supported time granularities used across Budget Per
 | Monthly         | Resets every calendar month |
 >More information at [Budgets & Periods](modules-and-features/budgets-and-periods.md).
 ## Wallets & Ledger
-Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards — and can hold `Transfer` transactions between them. The Ledger is the system of record for every movement of money, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer posts a balanced set of Debit/Credit entries.
+Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards — and money can be moved between them with a `Transfer`. The Ledger is the system of record for every movement of money, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer creates a balanced Posting of Debit/Credit entries.
 #### Wallet Type
 `WalletType` classifies what kind of storage a Wallet represents and determines which side of the ledger increases its balance.
 
@@ -118,6 +118,14 @@ The system reports aims to export infographics that allows user to share their f
 
 # System Scope and Limitations
 This system is designed as a **single-user application**. All entities and all related records — belong implicitly to one user. Multi-user tenancy, role management, and shared access are out of scope for this specification. 
+
+The app uses **one currency**, which the user chooses on first launch and can change only until the first Wallet exists. Amounts are stored in that currency's smallest unit, and currencies without decimals are supported. Currency conversion and per-Wallet currencies are out of scope.
+
+**Android** is the only supported platform. iOS and web are not targeted or tested.
+
+A date such as `TransactionDate` is a plain **calendar date** in the user's local time, with no time of day. Only system timestamps such as `CreatedDate` record a moment in time.
+
+Data stays on the phone. Android's automatic cloud backup is turned off, so a JSON export is the only backup.
 
 The system is also design to work **offline**, the data recorded and archived by the system must be stored in a or series of JSON files.
 

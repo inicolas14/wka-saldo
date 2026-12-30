@@ -23,7 +23,7 @@ All Outbound Transactions (except Debt Payment) share this base structure:
 | Id               | int           | Unique Identifier                |
 | Name             | string        | Display Name                     |
 | Amount           | decimal       | Total Cash out                   |
-| TransactionDate  | datetime      | When the money left the account  |
+| TransactionDate  | date          | When the money left the account  |
 | Type             | OutboundType  | Category for Reporting           |
 | WalletId         | int           | The Wallet the money left        |
 | IsVoided        | bool          | Whether this record has been voided; defaults to false |
@@ -67,7 +67,7 @@ MonthlyPayment = Principal * (r * factor) / (factor - 1);
 | TotalTerm      | int          | Original duration in months                                                                                                                   |
 | Type           | InterestType | Type of interest                                                                                                                              |
 | MonthlyPayment | decimal      | Calculated Field                                                                                                                              |
-| StartDate      | datetime     | Date the loan was released/disbursed                                                                                                          |
+| StartDate      | date         | Date the loan was released/disbursed                                                                                                          |
 | RemainingTerm  | int          | Number of monthly payments still outstanding — decremented by 1 after each recorded DebtPayment                                               |
 | DayDue         | int          | Recurring day of the month the payment is due (1–28 for universal compatibility; 29–31 mapped to last day of month when the month is shorter) |
 | IsActive       | bool         | Indicates whether the loan is still being paid; set to false when fully settled                                                               |
@@ -88,7 +88,7 @@ Debt Payment will have the following class structure:
 | Name            | Type     | Description                                  |
 | --------------- | -------- | -------------------------------------------- |
 | Id              | int      | Unique Identifier                            |
-| TransactionDate | datetime | When the payment was made                    |
+| TransactionDate | date     | When the payment was made                    |
 | LoanId          | int      | Which Loan this payment is for               |
 | PrincipalPaid   | decimal  | Amount reducing the loan Balance             |
 | InterestPaid    | decimal  | Amount paid as interest to the lender        |

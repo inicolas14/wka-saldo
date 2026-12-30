@@ -1,7 +1,9 @@
 # Modules and Features
 
 ## Wallets & Ledger
-Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards. The Ledger is the system of record for every movement of money between those Wallets and the outside world, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer posts a balanced pair (or more) of Debit/Credit entries.
+Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards. The Ledger is the system of record for every movement of money between those Wallets and the outside world, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer creates one balanced Posting of two or more Debit/Credit entries.
+
+Terms used here are defined in the [Glossary](../../GLOSSARY.md). "Debit" and "Credit" are internal terms: the app itself shows plain + and − amounts, and "You owe" on a credit card.
 
 ### Wallet
 A Wallet is a user-managed store of money. Every Inbound Transaction, Outbound Transaction, and Debt Payment is now linked to exactly one Wallet — the storage the money entered or left.
@@ -29,8 +31,16 @@ A Wallet is a user-managed store of money. Every Inbound Transaction, Outbound T
 > **Note:** `NormalBalance` is a fixed lookup by `WalletType`, never supplied directly — the same "derived, not caller-set" treatment as `Loan.MonthlyPayment` or an Outbound subtype's `Type`.
 
 **Rules**
-- Wallets are never hard-deleted — archiving (`IsActive = false`) preserves their full transaction and ledger history. Archived wallets cannot be selected for new transactions.
-- Creating a Wallet with a starting amount of money posts an opening Ledger entry (see [Posting Rules](#posting-rules)) rather than storing an `InitialBalance` field, so the Ledger remains the single source of truth from the very first cent.
+- **Names:** no two active Wallets can share a name, ignoring case. An archived Wallet's name can be reused.
+- **Type:** `WalletType` cannot change after creation. To fix a wrong type, correct the opening balance to zero, archive the Wallet, and create a new one.
+- **Opening balance:** creating a Wallet with a starting amount creates an opening Posting (see [Posting Rules](#posting-rules)) rather than storing an `InitialBalance` field, so the Ledger remains the single source of truth from the very first cent. A zero opening creates no Posting.
+  - On a `CreditCard` the user enters the amount owed, so entering 5,000 shows "You owe 5,000" and lowers net worth. It can be negative for an overpaid card. On every other type the user enters the amount held, which cannot be negative.
+  - The opening date defaults to today and can be set to any past date.
+  - A wrong opening balance is fixed as described in [Transaction Corrections](transaction-corrections.md#correcting-an-opening-balance).
+- **No negative balances:** a `Cash`, `BankAccount`, `EWallet` or `Other` Wallet can never go below zero. Anything that would take it below zero is blocked, including a Transfer's Fee. The check uses the Wallet's current balance, not its balance on the entry's date, so late entries are allowed. A `CreditCard` can owe any amount and can be overpaid; no credit limit is tracked.
+- **Archiving:** only a Wallet with a balance of exactly zero can be archived, whatever its type. Archiving therefore never changes net worth.
+- **Archived Wallets** are never deleted. They keep their full history, can be viewed at any time, and cannot be renamed or selected for new money movements.
+- **Restoring:** an archived Wallet can be restored at any time. If an active Wallet has taken its name, the user enters a new name first.
 
 ---
 ### Transfer
@@ -43,7 +53,7 @@ A Transfer moves money between two of the user's own Wallets. It is not spending
 | ToWalletId      | int      | Destination wallet                                                                       |
 | Amount          | decimal  | Amount the destination wallet receives                                                     |
 | Fee             | decimal  | Optional, defaults to 0 — cost charged on top of the transfer, paid by the sender             |
-| TransactionDate | datetime | When the transfer happened                                                                       |
+| TransactionDate | date     | When the transfer happened                                                                       |
 | Remarks         | string   | Optional note                                                                                       |
 | IsVoided        | bool     | Whether this record has been voided; defaults to false                                                |
 | VoidedDate      | datetime | When it was voided; null while IsVoided = false                                                          |
@@ -52,49 +62,53 @@ A Transfer moves money between two of the user's own Wallets. It is not spending
 
 **Rules**
 - `FromWalletId` must not equal `ToWalletId`.
+- Both Wallets must be active.
+- `TransactionDate` cannot be in the future.
 - `Fee` is nonnegative and defaults to 0 when not provided.
+- The user reviews the effect on both Wallets and the Fee before saving, because a saved Transfer cannot be edited.
 - A Transfer (including its Fee) is never tagged to a Budget Period or Sub-Period, and never counts toward any `BudgetAllocation.SpentAmount` — no money leaves the user's total holdings, it only changes storage. The Fee is the one exception: it is real money leaving the system, but it is still excluded from budget allocations, consistent with Transfers sitting outside the allocation system entirely.
 - The sender absorbs the Fee: the destination wallet always receives exactly `Amount`; the source wallet is debited `Amount + Fee`.
 
 ---
 ### Ledger
-The Ledger is a double-entry journal: every event that moves money is recorded as a `LedgerTransaction` (the journal entry) made up of two or more `LedgerEntry` rows (the individual Debit/Credit legs), which must always balance.
+The Ledger is a double-entry journal: every event that moves money is recorded as a `LedgerPosting` made up of two or more `LedgerEntry` rows (the individual Debit/Credit legs), which must always balance.
 
-#### LedgerTransaction
+#### LedgerPosting
 | Name            | Type     | Description                                                                    |
 | --------------- | -------- | -------------------------------------------------------------------------------------- |
 | Id              | int      | Unique Identifier                                                                         |
-| TransactionDate | datetime | When the underlying event happened                                                          |
+| TransactionDate | date     | When the underlying event happened                                                          |
 | SourceType      | string   | Soft reference to what caused this posting: `Inbound`, `Outbound`, `DebtPayment`, `Transfer`, `WalletOpening`, or `Void` |
-| SourceId        | int      | The Id of the record that caused this posting                                                    |
+| SourceId        | int      | The Id of the record that caused this Posting: the Wallet for `WalletOpening`, the reversed Posting for `Void`   |
 | Remarks         | string   | Optional note                                                                                        |
-| CreatedDate     | datetime | When this journal entry was posted                                                                     |
+| CreatedDate     | datetime | When this Posting was created                                                                          |
 
 > **Note:** `SourceType`/`SourceId` are a soft reference, not an enforced foreign key — the same pattern already used by `Notification.EntityType`/`EntityId`.
 
 #### LedgerEntry
-Each `LedgerEntry` is one leg of a `LedgerTransaction`.
+Each `LedgerEntry` is one leg of a `LedgerPosting`.
 
 | Name               | Type                            | Description                                                                          |
 | ------------------ | -------------------------------- | -------------------------------------------------------------------------------------------- |
 | Id                  | int                              | Unique Identifier                                                                               |
-| LedgerTransactionId | int                              | The parent journal entry this leg belongs to                                                       |
+| LedgerPostingId     | int                              | The Posting this leg belongs to                                                                    |
 | Direction           | Debit \| Credit                  | Which side of the entry this leg posts to                                                            |
 | Amount              | decimal                          | Always positive — `Direction` carries the sign                                                          |
 | AccountKind         | Wallet \| Income \| Expense \| Equity | What kind of account this leg posts against                                                        |
 | WalletId            | int                               | Set only when `AccountKind = Wallet`                                                                   |
-| Category            | OutboundType \| InboundType       | Set when `AccountKind = Income` or `Expense` and the posting maps to an existing transaction category; omitted for the fixed system accounts (`OpeningBalanceEquity`, `TransferFee`) |
+| AccountName         | OutboundType \| InboundType \| `TransferFee` \| `OpeningBalanceEquity` | Set exactly when `AccountKind` is not `Wallet`; names the account this leg posts against |
 
-> **Note:** `Category` reuses the existing `OutboundType`/`InboundType` enums as the identity of each nominal (non-wallet) account — there is no separate chart-of-accounts enum to keep in sync. `OpeningBalanceEquity` and `TransferFee` are the only two fixed system accounts outside that reuse, and neither is tied to a budget category.
+> **Note:** `AccountName` reuses the existing `OutboundType`/`InboundType` values — there is no separate chart of accounts to keep in sync. `TransferFee` (an Expense) and `OpeningBalanceEquity` (Equity) are the only two System Accounts, and neither is tied to a budget category. A check constraint ensures every entry has either a `WalletId` or an `AccountName`, never both.
 
-**Invariant:** for every `LedgerTransactionId`, the sum of `Debit` amounts equals the sum of `Credit` amounts. This is guaranteed by construction — every event type below always posts a balanced set of legs — not something a user can violate.
+**Invariant:** for every `LedgerPostingId`, the sum of `Debit` amounts equals the sum of `Credit` amounts. This is guaranteed by construction — every event type below always posts a balanced set of legs — not something a user can violate.
 
-`LedgerTransaction` and `LedgerEntry` records are append-only: no update, no delete. Correcting a mistake means posting a new reversing entry, never editing history — the same immutability already applied to `PeriodVarianceSnapshot` and `CarryOverEntry`.
+`LedgerPosting` and `LedgerEntry` records are append-only: no update, no delete. Database triggers reject both. Correcting a mistake means creating a new reversing Posting, never editing history — the same immutability already applied to `PeriodVarianceSnapshot` and `CarryOverEntry`.
 
 #### Posting Rules
 | Event                                            | Debit                                                    | Credit                                     |
 | ------------------------------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| Wallet opened with starting funds                  | Wallet                                                       | Equity (`OpeningBalanceEquity`)                    |
+| Wallet opened with money held (or an overpaid card) | Wallet                                                       | Equity (`OpeningBalanceEquity`)                    |
+| Credit card opened with an amount owed             | Equity (`OpeningBalanceEquity`)                              | Wallet                                             |
 | Inbound Transaction                                | Wallet (`WalletId`)                                          | Income (`InboundType`)                               |
 | Outbound Transaction (Fixed/Variable/Discretionary/Financial) | Expense (`OutboundType`)                          | Wallet (`WalletId`)                                    |
 | Debt Payment                                       | Expense (`OutboundType.DebtPayment`, amount = `PrincipalPaid + InterestPaid`) | Wallet (`WalletId`)               |
@@ -115,9 +129,9 @@ Computed per Wallet from its `NormalBalance` (see [Wallet Type](#wallet-type)):
 - **Outbound & Inbound Transactions** — every base transaction (Fixed, Variable, Discretionary, Financial, Debt Payment, and all five Inbound types) now carries a `WalletId`. See the updated base structure tables in [Outbound Transactions](outbound-transactions.md) and [Inbound Transactions](inbound-transactions.md).
 - **Budget & Periods** — unaffected. Period/Sub-Period tagging (which budget cycle a transaction counts against) and Wallet (which storage the money moved through) are independent — an Outbound Transaction now carries both.
 - **Carry-Over Pool** — deliberately **not** wired into the Ledger. A Carry-Over Deposit or a Budget Deployment Withdrawal only moves a number between allocations; no wallet gains or loses money. The one exception is a Financial Outbound Withdrawal, which creates a real `FinancialOut` record — that record posts its own normal Outbound ledger entry as above, but the Carry-Over withdrawal itself still posts nothing to the Ledger.
-- **Transaction Corrections** — Inbound, Outbound, Debt Payment, and Transfer records are never edited or deleted in place. Voiding one posts a reversing `LedgerTransaction` (`SourceType = "Void"`) rather than mutating or removing the original posting. See [Transaction Corrections](transaction-corrections.md).
+- **Transaction Corrections** — Inbound, Outbound, Debt Payment, and Transfer records are never edited or deleted in place. Voiding one creates a reversing `LedgerPosting` (`SourceType = "Void"`) rather than mutating or removing the original posting. See [Transaction Corrections](transaction-corrections.md).
 
-> **Note:** The system remains implicitly single-currency; no currency field is introduced.
+> **Note:** The whole app uses one currency, which the user chooses on first launch. No Wallet, Transfer or Ledger record has a currency field. See [System Scope and Limitations](../README.md#system-scope-and-limitations).
 
 ---
 Back to [Saldo](../../README.md) · [System Requirements & Design](../README.md)

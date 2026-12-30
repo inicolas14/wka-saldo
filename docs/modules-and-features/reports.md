@@ -54,8 +54,8 @@ Breaks down total spending by Outbound Type category over a specified date range
 
 | Filter    | Type         | Required | Description                                          |
 | --------- | ------------ | -------- | -------------------------------------------------------- |
-| StartDate | datetime     | Yes      | Beginning of the date range                                |
-| EndDate   | datetime     | Yes      | End of the date range                                        |
+| StartDate | date         | Yes      | Beginning of the date range                                |
+| EndDate   | date         | Yes      | End of the date range                                        |
 | Category  | OutboundType | No       | If provided, filters results to a single category             |
 
 **Output Columns**
@@ -79,8 +79,8 @@ Summarizes total income received by Inbound Type over a specified date range, sh
 
 | Filter    | Type     | Required | Description                 |
 | --------- | -------- | -------- | ------------------------------- |
-| StartDate | datetime | Yes      | Beginning of the date range        |
-| EndDate   | datetime | Yes      | End of the date range                 |
+| StartDate | date     | Yes      | Beginning of the date range        |
+| EndDate   | date     | Yes      | End of the date range                 |
 
 **Output Columns**
 
@@ -103,8 +103,8 @@ Analyzes Variable transactions only, segmented by whether they represent essenti
 
 | Filter    | Type     | Required | Description                 |
 | --------- | -------- | -------- | ------------------------------- |
-| StartDate | datetime | Yes      | Beginning of the date range        |
-| EndDate   | datetime | Yes      | End of the date range                 |
+| StartDate | date     | Yes      | Beginning of the date range        |
+| EndDate   | date     | Yes      | End of the date range                 |
 
 **Summary Output**
 
@@ -200,8 +200,8 @@ Provides a complete chronological audit trail of Carry-Over Pool activity with a
 
 | Filter    | Type     | Required | Description                                       |
 | --------- | -------- | -------- | -------------------------------------------------------- |
-| StartDate | datetime | No       | If provided, limits entries from this date onward             |
-| EndDate   | datetime | No       | If provided, limits entries up to this date                      |
+| StartDate | date     | No       | If provided, limits entries from this date onward             |
+| EndDate   | date     | No       | If provided, limits entries up to this date                      |
 
 **Output Columns**
 
@@ -227,21 +227,20 @@ Provides a chronological ledger history for a single Wallet over an optional dat
 | Filter    | Type     | Required | Description                                       |
 | --------- | -------- | -------- | -------------------------------------------------------- |
 | WalletId  | int      | Yes      | The Wallet to report on                                    |
-| StartDate | datetime | No       | If provided, limits entries from this date onward             |
-| EndDate   | datetime | No       | If provided, limits entries up to this date                      |
+| StartDate | date     | No       | If provided, limits entries from this date onward             |
+| EndDate   | date     | No       | If provided, limits entries up to this date                      |
 
 **Output Columns**
 
 | Column         | Source / Calculation                                                                                                                                                                        |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TransactionDate | `LedgerTransaction.TransactionDate`                                                                                                                                                                 |
-| Description    | Derived from the `LedgerTransaction`'s `SourceType`/`SourceId` — the linked Inbound/Outbound `Name`, the linked Loan's `LoanName` for a Debt Payment, `"Transfer to/from <Wallet Name>"` for a Transfer, `"Opening Balance"` for a Wallet Opening, or a reference back to the original for a Void |
-| Direction      | `LedgerEntry.Direction` for this Wallet's leg (`Debit` or `Credit`)                                                                                                                                    |
+| TransactionDate | `LedgerPosting.TransactionDate`                                                                                                                                                                     |
+| Description    | Derived from the `LedgerPosting`'s `SourceType`/`SourceId` — the linked Inbound/Outbound `Name`, the linked Loan's `LoanName` for a Debt Payment, `"Transfer to/from <Wallet Name>"` for a Transfer, `"Opening Balance"` for a Wallet Opening, or a reference back to the original for a Void |
 | Amount         | `LedgerEntry.Amount`, signed positive if it increased the Wallet's Balance per its `NormalBalance`, negative if it decreased                                                                            |
 | RunningBalance | Calculated — cumulative Balance at each row, using the same `NormalBalance` formula as [Wallet Balance](wallets-and-ledger.md#wallet-balance)                                                              |
 
 **Rules**
-- Only `LedgerEntry` rows where `AccountKind = Wallet` and `WalletId` matches the filter are included — the Income/Expense/Equity leg of each `LedgerTransaction` is never shown in this report.
+- Only `LedgerEntry` rows where `AccountKind = Wallet` and `WalletId` matches the filter are included — the Income/Expense/Equity leg of each `LedgerPosting` is never shown in this report.
 - Results are ordered by `TransactionDate`, then `Id`, ascending.
 - A summary footer shows the Wallet's current live `Balance` for reconciliation against the final `RunningBalance`.
 - Archived (`IsActive = false`) Wallets can still be reported on for historical audit.
@@ -253,8 +252,8 @@ Computes the realized gain or loss for each Liquidation transaction — comparin
 
 | Filter        | Type      | Required | Description                                           |
 | -------------- | --------- | -------- | ------------------------------------------------------------ |
-| StartDate     | datetime  | Yes      | Beginning of the date range                                     |
-| EndDate       | datetime  | Yes      | End of the date range                                              |
+| StartDate     | date      | Yes      | Beginning of the date range                                     |
+| EndDate       | date      | Yes      | End of the date range                                              |
 | AssetCategory | AssetType | No       | If provided, filters results to a specific asset type                |
 
 **Output Columns**

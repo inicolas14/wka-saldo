@@ -16,8 +16,8 @@ As of 2026-12-30. Code lives on the `dev` branch; `main` holds the documentation
 
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
-| 0 | Repo & Tooling Bootstrap | Done, except checking the app on a simulator or device |
-| 1 | Wallets & Ledger | In progress — ID, money and result primitives, zod schemas, wallet rules, repository ports and the `LedgerTotals` type only; no tables, and the app still shows the Expo starter screens |
+| 0 | Repo & Tooling Bootstrap | Done, except checking the app on an Android emulator or device |
+| 1 | Wallets & Ledger | In progress — design settled on 2026-12-31. Code so far is ID, money and result primitives, zod schemas, wallet rules, repository ports and the `LedgerTotals` type, all written before those decisions; no tables, and the app still shows the Expo starter screens |
 | 2 | Budget Periods & Sub-Periods | Not started |
 | 3 | Outbound Transactions (incl. Loans) | Not started |
 | 4 | Inbound Transactions | Not started |
@@ -46,13 +46,16 @@ There is no separate schema phase: each phase adds the tables it needs as migrat
 These apply to every phase below; they come from [`docs/README.md`](README.md) and the module docs.
 
 - Offline-first — no backend, no account/auth system, no network calls for core functionality.
-- Single-user, single-currency — every table is implicitly scoped to one user; no tenancy, role or currency columns anywhere.
+- Android only — iOS and web are not targeted or tested.
+- Single-user, single-currency — every table is implicitly scoped to one user; no tenancy or role columns anywhere. The user chooses the currency on first launch; it is stored once in the app settings and never on a record.
 - Data must be exportable as JSON; the export is designed and implemented in Phase 9, once every module's tables exist, not bolted on per-module.
 - Notifications are in-app only — no `expo-notifications` push registration, no email.
 - Reports have fixed layouts — no report builder, no user-defined columns.
-- All monetary fields are stored as **integer cents**, never as floating point, to avoid rounding drift across amortization and variance calculations. Every schema/task below that touches money must follow this.
-- Every event that moves money posts a balanced `LedgerTransaction`. The record and its posting are written in **one SQLite transaction**, so neither can exist without the other.
-- Ledger rows are append-only. Inbound, Outbound, Debt Payment and Transfer records are never edited or deleted in place; they are only voided and optionally recreated.
+- `TransactionDate` and other user-facing dates are stored as local calendar dates (`YYYY-MM-DD`). Only system timestamps such as `CreatedDate` are UTC datetimes. History sorts by date, then Id.
+- All monetary fields are stored as **integers in the currency's smallest unit** (cents for most currencies), never as floating point, to avoid rounding drift across amortization and variance calculations. Every schema/task below that touches money must follow this.
+- Every event that moves money creates a balanced `LedgerPosting`. The record and its posting are written in **one SQLite transaction**, so neither can exist without the other. Writes are synchronous; see [ADR 0001](adr/0001-synchronous-database-writes.md).
+- Wallets other than credit cards can never go below zero, whatever kind of record moves the money.
+- Ledger rows are append-only, enforced by database triggers. Inbound, Outbound, Debt Payment and Transfer records are never edited or deleted in place; they are only voided and optionally recreated.
 - Every calculation that sums Inbound/Outbound amounts excludes records where `IsVoided = true`.
 - Wallet balances, `SpentAmount`, `RemainingAmount`, `SuggestedAmount`, `TotalBudget` and the Carry-Over `TotalBalance` are computed by query, never stored.
 - `DayDue` (1–31) resolution for Loans and Fixed Expenses always follows the table in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — implement this once as a shared date utility (Phase 3) and reuse it everywhere (Loans, Fixed Expenses, Notifications, Dashboard).
@@ -75,7 +78,7 @@ src/
     lib/                   # result, day-due, date helpers
     ui/                    # shared Tamagui components
   providers/               # app-level providers
-  test/fakes/              # in-memory repositories for unit tests
+  test/                    # test helpers, including the migrated in-memory database
 ```
 
 `dashboard` and `reports` have no `domain` or `infrastructure` layer because they only read. `transaction-corrections` has no `infrastructure` layer because it writes through the other modules' repositories. Allocations, variance snapshots and the Carry-Over Pool belong to `budgets-and-periods`.
@@ -125,10 +128,11 @@ The module docs leave these undecided. Each one should be answered, and the modu
 | - | -------- | --------- |
 | 1 | The Outbound and Debt Payment field tables have no period columns, but Transaction Tagging requires a link to exactly one Budget Period or Sub-Period. This plan assumes nullable `BudgetPeriodId` and `SubPeriodId` on both. | Phase 3 |
 | 2 | Fixed Expenses are single transactions, yet due-date notifications and Upcoming Obligations treat them as recurring bills, including bills not yet logged this month. Is there a separate recurring-bill record, or is the bill inferred from the latest transaction? | Phase 3 |
-| 3 | The opening posting debits the Wallet. For a `CreditCard` (credit-normal) that records money in the user's favor, not an amount owed. Should a card's opening balance post the other way round? | Phase 1 |
-| 4 | Can a wallet with a non-zero balance be archived? The spec doesn't say; the current code on `dev` refuses, except for a credit card with a negative balance. | Phase 1 |
+| 3 | **Settled:** a card opening records the amount owed. ~~The opening posting debits the Wallet. For a `CreditCard` (credit-normal) that records money in the user's favor, not an amount owed. Should a card's opening balance post the other way round?~~ | Phase 1 |
+| 4 | **Settled:** no, for every wallet type. ~~Can a wallet with a non-zero balance be archived? The spec doesn't say; the current code on `dev` refuses, except for a credit card with a negative balance.~~ | Phase 1 |
 | 5 | A Financial Outbound withdrawal from the Carry-Over Pool creates a Financial Out record. Is that record tagged to a period, and so counted against its Financial allocation, or exempt from tagging? | Phase 6 |
 | 6 | Carry-Over withdrawals are not reversible, but the Financial Out record one creates can be voided. Does voiding it return the money to the pool, or should that void be blocked? | Phase 6 |
+| 7 | Transfers and wallet openings cannot be dated in the future, because balances have no date cutoff. Does the same apply to Outbound and Inbound transactions? | Phase 3 |
 
 ---
 
@@ -152,9 +156,9 @@ The module docs leave these undecided. Each one should be answered, and the modu
 **Checked on 2026-12-30:** a fresh clone installs from the lockfile and passes `lint`, `typecheck` and `test`. The app renders on web and bundles for Android and iOS.
 
 **Remaining:**
-- Run the app on an Android or iOS simulator or device.
+- Run the app on an Android emulator or device.
 
-**Definition of done:** On a fresh clone, `bun install --frozen-lockfile` succeeds, `bunx expo start` renders the app on a simulator/device, and `bun run lint`, `bun run typecheck` and `bun run test` all pass.
+**Definition of done:** On a fresh clone, `bun install --frozen-lockfile` succeeds, `bunx expo start` renders the app on an Android emulator or device, and `bun run lint`, `bun run typecheck` and `bun run test` all pass.
 
 ---
 
@@ -165,22 +169,25 @@ The module docs leave these undecided. Each one should be answered, and the modu
 **First ticket:** open a wallet with a starting balance and see it in the wallet list. That one path proves the database, ledger, navigation and test setup together.
 
 **Foundations, built by the tickets that first need them:**
-- `shared/infrastructure/db/` — a client that opens the `expo-sqlite` database and exports a typed Drizzle instance, plus migrations generated by `drizzle-kit generate`. A provider applies them before the first screen renders.
-- `shared/domain/money` — extend the existing `Money` type with integer-cents helpers (parse, format, add, subtract, one rounding rule).
-- `expo-router` layout with five tabs — Dashboard (home), Transactions, Budget, Wallets, Reports — plus Notifications and Settings/Export as stack screens, with placeholders for modules not built yet. The Expo starter screens, components and assets are removed.
-- Tamagui theme config (light/dark) and the shared components `MoneyText`, `EmptyState` and `SectionCard`.
-- The `react-hook-form` + `zod` form pattern, established by the create-wallet form.
+- `shared/infrastructure/db/` — a client that opens the `expo-sqlite` database and exports a typed Drizzle instance, plus migrations generated by `drizzle-kit generate`. A provider applies them before the first screen renders; if one fails, an error screen offers a retry and no data is wiped. `android.allowBackup` is set to `false`.
+- `shared/domain/money` — extend the existing `Money` type with helpers (parse, format, add, subtract) that respect the chosen currency's symbol and number of decimals. Halves round away from zero. The largest single amount is 1 trillion smallest units.
+- First launch: a "Choose your currency" screen with a searchable list, preselecting the phone's currency through `expo-localization` when it reports one. Settings shows the choice, which locks once any wallet exists, archived ones included.
+- `better-sqlite3` as a dev dependency, so use-case tests run against an in-memory database with the real migrations. There are no fake repositories, and `src/test/fakes` is removed.
+- `expo-router` layout with five tabs — Dashboard (home), Transactions, Budget, Wallets, Reports — plus Notifications and Settings/Export as stack screens, with placeholders for modules not built yet. The tabs stay native; Notifications and Settings open from header icons. The Dashboard placeholder points to Wallets. The Expo starter screens, components and assets are removed, along with the web config and `.web` files.
+- Tamagui theme config (light/dark, following the phone's setting) and the shared components `MoneyText`, `EmptyState` and `SectionCard`.
+- The `react-hook-form` + `zod` form pattern, established by the create-wallet form. Amounts are typed normally (`1234.56`) on a number keypad, and the field refuses more decimals than the currency allows.
+- A small Zustand store that reloads screen data after each successful save. Drizzle's `useLiveQuery` watches only one table, so it would miss new ledger entries.
 
 **Deliverables (`features/wallets-and-ledger/`):**
-- Tables: `Wallet`, `Transfer` (with the void fields), `LedgerTransaction`, `LedgerEntry`, with enums and the `WalletId`-only-for-wallet-legs rule backed by check constraints.
-- Wallet create, rename and archive. Archived wallets cannot be selected for new transactions, and wallets are never hard-deleted. Creating one with starting funds posts a `WalletOpening` entry against `OpeningBalanceEquity` rather than storing an initial balance.
-- `domain/ledger.rules` — balance calculation from debit/credit totals by `NormalBalance`, and the builders that turn each event in the [Posting Rules](modules-and-features/wallets-and-ledger.md#posting-rules) into a balanced posting. Complete the existing posting schema, which lacks `SourceId` and `Category`.
-- One shared posting use case that Transfers and Phases 3–5 all call, able to run inside the caller's SQLite transaction.
+- Tables: `Wallet`, `Transfer` (with the void fields), `LedgerPosting`, `LedgerEntry`, with check constraints for the enums and for each entry having either a `WalletId` or an `AccountName`. Triggers reject updates and deletes on both ledger tables.
+- Wallet create, rename, archive and restore, per the [Wallet rules](modules-and-features/wallets-and-ledger.md#wallet). This changes `archiveWallet`, which currently lets an overpaid card be archived. Creating one with starting funds posts a `WalletOpening` entry against `OpeningBalanceEquity` rather than storing an initial balance.
+- `domain/ledger.rules` — balance calculation from debit/credit totals by `NormalBalance`, and the builders that turn each event in the [Posting Rules](modules-and-features/wallets-and-ledger.md#posting-rules) into a balanced posting. Complete the existing posting schema, which lacks `SourceId` and `AccountName` and stores `TransactionDate` as a datetime.
+- One shared posting use case that Transfers and Phases 3–5 all call, able to run inside the caller's SQLite transaction. It rejects archived wallets and any posting that would take a non-card wallet below zero.
 - Transfers between two different wallets with an optional `Fee`. The destination receives `Amount`, the source is reduced by `Amount + Fee`, and the fee posts to `TransferFee`. Transfers are never tagged to a period and never count toward an allocation.
-- Repository implementations for the existing `WalletRepository` and `LedgerRepository` ports, plus in-memory fakes for tests.
-- Screens: wallet list with balances, wallet detail with its ledger entries, create/rename/archive, transfer form, and a shared wallet picker reused by Phases 3 and 4.
+- Synchronous repository implementations behind a unit of work, replacing the Promise-based `WalletRepository` and `LedgerRepository` ports and the `createWithOpening` callback.
+- Screens: wallet list with balances, grouped by type then name; archived wallets; wallet detail with its entries, newest first; create/rename/archive/restore; transfer form with a review step; and a shared wallet picker reused by Phases 3 and 4.
 
-**Testing focus:** Money helpers, fully covered; migrations on an empty database; every posting rule balances (debits equal credits); balances for debit-normal and credit-normal wallets; transfer with and without a fee, including to and from a credit card; archived wallets rejected; a failed posting rolls back the record that caused it.
+**Testing focus:** Money helpers, fully covered; migrations on an empty database; every posting rule balances (debits equal credits); balances for debit-normal and credit-normal wallets; transfer with and without a fee, including to and from a credit card; archived wallets rejected; going below zero blocked, including by a fee; card openings; restoring a wallet whose name is taken; ledger updates and deletes rejected; currencies with zero, two and three decimals; a failed posting rolls back the record that caused it.
 
 **Definition of done:** On a fresh install the migrations run clean and the app opens into the tab shell in light and dark themes. User can open wallets with starting balances and transfer between them, and every displayed balance is computed from ledger entries and matches hand-computed values.
 
@@ -242,8 +249,9 @@ The module docs leave these undecided. Each one should be answered, and the modu
 **Objective:** Give the user the only supported way to fix a mistake: void a record, then optionally recreate it. One flow covers Outbound, Debt Payment, Inbound and Transfer.
 
 **Deliverables (`features/transaction-corrections/`):**
-- Void use case, per [transaction-corrections.md](modules-and-features/transaction-corrections.md): set the void fields and post a reversing `LedgerTransaction` with every leg's `Direction` flipped. Its `SourceType` is `Void` and its `SourceId` is the original **LedgerTransaction's** Id, not the transaction record's.
-- Voiding rules: a record can only be voided once, voiding is permanent, and Outbound or Debt Payment records tagged to a closed period or sub-period cannot be voided. Inbound and Transfers can always be voided.
+- Void use case, per [transaction-corrections.md](modules-and-features/transaction-corrections.md): set the void fields and create a reversing `LedgerPosting` with every leg's `Direction` flipped. Its `SourceType` is `Void` and its `SourceId` is the original **LedgerPosting's** Id, not the transaction record's.
+- Voiding rules: a record can only be voided once, voiding is permanent, and Outbound or Debt Payment records tagged to a closed period or sub-period cannot be voided. A void is also blocked if it would take a non-card wallet below zero or if it touches an archived wallet.
+- Opening balance correction: reverse the opening posting and post a corrected one.
 - Voiding a Debt Payment also reverses its effect on the Loan: restore `Balance`, add 1 to `RemainingTerm`, and reactivate the Loan if this payment had settled it.
 - Edit flow as Void + Recreate: prefill the original form, void the original, and save the replacement with `RevisionOfId` set. Both steps run in one SQLite transaction.
 - Void and Edit actions on every transaction detail screen, with voided records and revision links visible in history.
@@ -328,7 +336,7 @@ The module docs leave these undecided. Each one should be answered, and the modu
 - Accessibility pass on Tamagui components (labels, contrast, touch targets).
 - Tamagui's optimizing compiler, if measurements show it helps.
 - Performance check on the heaviest aggregation queries (wallet balances, Dashboard, multi-period Reports) against a large seeded dataset (multi-year of periods/transactions).
-- Ledger integrity check over that dataset: every `LedgerTransaction` balances, and every money-moving record has its posting.
+- Ledger integrity check over that dataset: every `LedgerPosting` balances, and every money-moving record has its posting.
 - Empty-state and error-state audit across every screen (no wallets, no active period, no loans, no notifications, first-run with zero data).
 - `expo-notifications` review (in-app only, per constraints — confirm no accidental push registration).
 - App icon, splash screen, store metadata.

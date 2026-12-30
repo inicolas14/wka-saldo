@@ -24,8 +24,8 @@ A Budget Period is the master financial container for a given month. It is alway
 | Month       | int      | Calendar month (1–12)                                                                                                      |
 | Year        | int      | Calendar year (e.g., 2025)                                                                                                  |
 | TotalBudget | decimal  | Calculated — sum of all master AllocatedAmount values, including any amounts boosted by Carry-Over BudgetDeployments      |
-| StartDate   | datetime | First day of the month                                                                                                      |
-| EndDate     | datetime | Last day of the month                                                                                                       |
+| StartDate   | date     | First day of the month                                                                                                      |
+| EndDate     | date     | Last day of the month                                                                                                       |
 | IsActive    | bool     | Whether this is the currently open period                                                                                   |
 | IsClosed    | bool     | True when the period is no longer accepting transactions                                                                    |
 | ClosedDate  | datetime | When the period was closed (manual or automatic)                                                                            |
@@ -52,8 +52,8 @@ A Sub-Period is an optional finer time window nested inside a Budget Period, let
 | Id             | int             | Unique Identifier                                                     |
 | BudgetPeriodId | int             | The master period this sub-period belongs to                          |
 | Frequency      | PeriodFrequency | Must be Weekly or Daily — always finer than Monthly                  |
-| StartDate      | datetime        | When this sub-period begins                                           |
-| EndDate        | datetime        | When this sub-period ends                                             |
+| StartDate      | date            | When this sub-period begins                                           |
+| EndDate        | date            | When this sub-period ends                                             |
 | IsActive       | bool            | Whether this is the currently active sub-period                       |
 | IsClosed       | bool            | True when the sub-period is no longer accepting transactions          |
 
