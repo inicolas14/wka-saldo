@@ -1,4 +1,4 @@
-import { eq, isNotNull, sql } from 'drizzle-orm';
+import { desc, eq, isNotNull, sql } from 'drizzle-orm';
 
 import type { WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
@@ -51,5 +51,19 @@ export function createLedgerRepository(database: Database): LedgerRepository {
         rows.map(({ walletId, debit, credit }) => [walletId as WalletId, { debit, credit }]),
       );
     },
+    entriesFor: (walletId) =>
+      database
+        .select({
+          id: ledgerEntry.id,
+          date: ledgerPosting.transactionDate,
+          sourceType: ledgerPosting.sourceType,
+          direction: ledgerEntry.direction,
+          amount: ledgerEntry.amount,
+        })
+        .from(ledgerEntry)
+        .innerJoin(ledgerPosting, eq(ledgerEntry.postingId, ledgerPosting.id))
+        .where(eq(ledgerEntry.walletId, walletId))
+        .orderBy(desc(ledgerPosting.transactionDate), desc(ledgerEntry.id))
+        .all(),
   };
 }

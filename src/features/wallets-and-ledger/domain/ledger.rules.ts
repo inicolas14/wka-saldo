@@ -1,4 +1,4 @@
-import { negateMoney, subtractMoney } from '@/shared/domain/money';
+import { absMoney, subtractMoney } from '@/shared/domain/money';
 import type { WalletId } from '@/shared/domain/ids';
 import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
@@ -19,6 +19,14 @@ export function walletBalance(walletType: WalletType, { debit, credit }: LedgerT
   return normalBalanceFor(walletType) === 'Debit'
     ? subtractMoney(debit, credit)
     : subtractMoney(credit, debit);
+}
+
+/** What one entry adds to a Wallet's balance, negative when the entry lowers it. */
+export function balanceChange(walletType: WalletType, direction: Direction, amount: Money): Money {
+  return walletBalance(
+    walletType,
+    direction === 'Debit' ? { ...NO_TOTALS, debit: amount } : { ...NO_TOTALS, credit: amount },
+  );
 }
 
 type WalletOpening = {
@@ -44,7 +52,7 @@ export function walletOpeningPosting({
   if (openingBalance === ZERO_MONEY) return null;
 
   const raises = openingBalance > 0;
-  const amount = raises ? openingBalance : negateMoney(openingBalance);
+  const amount = absMoney(openingBalance);
   const walletDirection: Direction =
     (normalBalanceFor(walletType) === 'Debit') === raises ? 'Debit' : 'Credit';
   const equityDirection: Direction = walletDirection === 'Debit' ? 'Credit' : 'Debit';

@@ -1,8 +1,10 @@
 import type { WalletId } from '@/shared/domain/ids';
+import type { Money } from '@/shared/domain/money.schema';
+import type { TransactionDate } from '@/shared/domain/transaction-date';
 import type { Result } from '@/shared/lib/result';
 
 import type { LedgerTotals } from '../domain/ledger.rules';
-import type { LedgerPosting } from '../domain/ledger.schema';
+import type { Direction, LedgerPosting, SourceType } from '../domain/ledger.schema';
 import type { Wallet } from '../domain/wallet.schema';
 
 export type NewWallet = Pick<Wallet, 'name' | 'walletType'>;
@@ -18,11 +20,22 @@ export interface WalletRepository {
   anyExists(): boolean;
 }
 
+/** One Ledger Entry against a Wallet, with the date and source of its Posting. */
+export type RecordedEntry = {
+  id: number;
+  date: TransactionDate;
+  sourceType: SourceType;
+  direction: Direction;
+  amount: Money;
+};
+
 export interface LedgerRepository {
   /** Saves the Posting and its entries. */
   insert(posting: LedgerPosting): number;
   totalsFor(walletId: WalletId): LedgerTotals;
   totalsByWallet(): Map<WalletId, LedgerTotals>;
+  /** The Wallet's entries, newest first: by date, then by id. */
+  entriesFor(walletId: WalletId): RecordedEntry[];
 }
 
 export interface SettingsRepository {
