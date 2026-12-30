@@ -8,3 +8,6 @@ export type TransferId = z.infer<typeof TransferIdSchema>;
 
 export const BudgetPeriodIdSchema = z.number().int().positive().brand<"BudgetPeriodId">();
 export type BudgetPeriodId = z.infer<typeof BudgetPeriodIdSchema>;
+
+export const SubPeriodIdSchema = z.number().int().positive().brand<"SubPeriodId">();
+export type SubPeriodId = z.infer<typeof SubPeriodIdSchema>;

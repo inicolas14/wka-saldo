@@ -1,7 +1,10 @@
+import { sql } from 'drizzle-orm';
+
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import { listBudgetPeriods } from '@/features/budgets-and-periods/application/list-budget-periods';
 import { listCreatableMonths } from '@/features/budgets-and-periods/application/list-creatable-months';
+import type { SplitChoice } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import {
   createRepositories,
@@ -15,20 +18,31 @@ import { createTestDatabase } from './database';
 /** 15 December 2026, late in the evening on the phone's clock. */
 const NOW = new Date(2026, 11, 15, 23, 30);
 
+const WHOLE: SplitChoice = { split: 'Whole', splitLength: null };
+const WEEKLY: SplitChoice = { split: 'Weekly', splitLength: null };
+const DAILY: SplitChoice = { split: 'Daily', splitLength: null };
+const everyFewDays = (splitLength: number): SplitChoice => ({ split: 'EveryFewDays', splitLength });
+
 async function setUp() {
   const database = await createTestDatabase();
   const unitOfWork = createUnitOfWork(database);
   const repositories = createRepositories(database);
 
-  const create = (month: number, year: number, now = NOW) =>
-    createBudgetPeriod(unitOfWork, { month, year }, now);
+  const create = (month: number, year: number, now = NOW, choice: SplitChoice = WHOLE) =>
+    createBudgetPeriod(unitOfWork, { month, year, ...choice }, now);
   const listed = (now = NOW) =>
     listBudgetPeriods(repositories, now).map(({ month, year, label }) => [month, year, label]);
 
   const creatable = (now = NOW) => listCreatableMonths(repositories, now);
   const opened = (id: BudgetPeriodId, now = NOW) => getBudgetPeriod(repositories, id, now);
 
-  return { database, create, listed, creatable, opened };
+  /** Creates December 2026 with this split and returns what its screen shows as of `now`. */
+  const createSplit = (choice: SplitChoice, now = NOW) => {
+    const result = create(12, 2026, NOW, choice);
+    return result.ok ? opened(result.value, now) : null;
+  };
+
+  return { database, create, listed, creatable, opened, createSplit };
 }
 
 test('a Budget Period for the current month is listed as Current', async () => {
@@ -118,6 +132,9 @@ test.each([
     startDate,
     endDate,
     label: 'Current',
+    split: 'Whole',
+    splitLength: null,
+    subPeriods: [],
   });
 });
 
@@ -209,4 +226,133 @@ test('the database refuses a second period for one month', async () => {
   database.insert(budgetPeriod).values(ROW).run();
 
   expect(() => database.insert(budgetPeriod).values(ROW).run()).toThrow(/UNIQUE/);
+});
+
+/** The first and last day of the month of each Sub-Period. */
+const blockDays = (period: { subPeriods: { startDate: string; endDate: string }[] } | null) =>
+  period?.subPeriods.map(({ startDate, endDate }) => [
+    Number(startDate.slice(8)),
+    Number(endDate.slice(8)),
+  ]);
+
+test('a weekly split counts blocks of 7 days from the 1st, the last one ending with the month', async () => {
+  const { createSplit } = await setUp();
+
+  const period = createSplit(WEEKLY);
+
+  expect(period).toMatchObject({ split: 'Weekly', splitLength: null });
+  expect(blockDays(period)).toEqual([
+    [1, 7],
+    [8, 14],
+    [15, 21],
+    [22, 28],
+    [29, 31],
+  ]);
+});
+
+type Blocks = number[][];
+
+const FOUR_WEEKS: Blocks = [[1, 7], [8, 14], [15, 21], [22, 28]];
+
+/** Pairs of days up to the 28th. */
+const PAIRS: Blocks = [
+  [1, 2], [3, 4], [5, 6], [7, 8], [9, 10], [11, 12], [13, 14],
+  [15, 16], [17, 18], [19, 20], [21, 22], [23, 24], [25, 26], [27, 28],
+];
+
+/** One month of each length, with the blocks expected of each split that lists dates. */
+const MONTHS: [days: number, month: number, year: number, Record<string, Blocks>][] = [
+  [28, 2, 2027, {
+    weekly: FOUR_WEEKS,
+    twos: PAIRS,
+    fifteens: [[1, 15], [16, 28]],
+  }],
+  [29, 2, 2028, {
+    weekly: [...FOUR_WEEKS, [29, 29]],
+    twos: [...PAIRS, [29, 29]],
+    fifteens: [[1, 15], [16, 29]],
+  }],
+  [30, 4, 2027, {
+    weekly: [...FOUR_WEEKS, [29, 30]],
+    twos: [...PAIRS, [29, 30]],
+    fifteens: [[1, 15], [16, 30]],
+  }],
+  [31, 12, 2026, {
+    weekly: [...FOUR_WEEKS, [29, 31]],
+    twos: [...PAIRS, [29, 30], [31, 31]],
+    fifteens: [[1, 15], [16, 30], [31, 31]],
+  }],
+];
+
+describe.each(MONTHS)('a month of %i days', (days, month, year, expected) => {
+  const now = new Date(year, month - 1, 10);
+
+  const blocksOf = async (choice: SplitChoice) => {
+    const { create, opened } = await setUp();
+    const result = create(month, year, now, choice);
+    return blockDays(result.ok ? opened(result.value, now) : null);
+  };
+
+  test('has no Sub-Periods when kept whole', async () => {
+    expect(await blocksOf(WHOLE)).toEqual([]);
+  });
+
+  test('has one Sub-Period for each day when split by day', async () => {
+    const blocks = await blocksOf(DAILY);
+
+    expect(blocks).toHaveLength(days);
+    expect(blocks?.every(([start, end], index) => start === index + 1 && end === start)).toBe(true);
+  });
+
+  test.each([
+    ['week', WEEKLY, 'weekly'],
+    ['2 days', everyFewDays(2), 'twos'],
+    ['15 days', everyFewDays(15), 'fifteens'],
+  ])('split every %s ends its last block on the last day', async (_, choice, key) => {
+    expect(await blocksOf(choice)).toEqual(expected[key]);
+  });
+});
+
+test.each([
+  ['a length of 1', everyFewDays(1)],
+  ['a length of 16', everyFewDays(16)],
+  ['a length that is not a whole number', everyFewDays(2.5)],
+  ['every few days with no length', { split: 'EveryFewDays' as const, splitLength: null }],
+  ['a length on a weekly split', { split: 'Weekly' as const, splitLength: 7 }],
+])('a Budget Period with %s is refused', async (_, choice) => {
+  const { create, listed } = await setUp();
+
+  expect(create(12, 2026, NOW, choice)).toEqual({ ok: false, error: 'InvalidSplitLength' });
+
+  expect(listed()).toEqual([]);
+});
+
+test.each([
+  ['the first day of a block', new Date(2026, 11, 8, 0, 0), '2026-12-08'],
+  ['the last day of a block', new Date(2026, 11, 14, 23, 59), '2026-12-08'],
+  ['the last day of the month', new Date(2026, 11, 31, 23, 59), '2026-12-29'],
+])("today's Sub-Period is marked on %s", async (_, now, startDate) => {
+  const { createSplit } = await setUp();
+
+  const period = createSplit(WEEKLY, now);
+
+  expect(period?.subPeriods.filter((block) => block.isToday)).toMatchObject([{ startDate }]);
+});
+
+test('no Sub-Period is marked outside the month', async () => {
+  const { createSplit } = await setUp();
+
+  const period = createSplit(WEEKLY, new Date(2027, 0, 1));
+
+  expect(period?.subPeriods.some((block) => block.isToday)).toBe(false);
+});
+
+test('a Budget Period is not saved when its Sub-Periods cannot be', async () => {
+  const { database, create, listed } = await setUp();
+  database.run(sql`create trigger refuse_sub_period before insert on sub_period
+    begin select raise(abort, 'Sub-Period refused'); end`);
+
+  expect(() => create(12, 2026, NOW, WEEKLY)).toThrow();
+
+  expect(listed()).toEqual([]);
 });

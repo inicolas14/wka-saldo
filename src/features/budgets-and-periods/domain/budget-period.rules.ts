@@ -1,7 +1,13 @@
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 import { toLocalMidnight, toTransactionDate } from '@/shared/lib/local-date';
 
-import type { CalendarMonth, PeriodDates } from './budget-period.schema';
+import {
+  SPLIT_LENGTH_MAX,
+  SPLIT_LENGTH_MIN,
+  type CalendarMonth,
+  type PeriodDates,
+  type SplitChoice,
+} from './budget-period.schema';
 
 export type PeriodLabel = 'Upcoming' | 'Current';
 
@@ -29,6 +35,58 @@ export function monthDates({ month, year }: CalendarMonth): PeriodDates {
     startDate: toTransactionDate(new Date(year, month - 1, 1)),
     endDate: toTransactionDate(new Date(year, month, 0)),
   };
+}
+
+/**
+ * Whether the length fits the split: a whole number from 2 to 15 for every few days, and null
+ * for any other split.
+ */
+export function isValidSplitLength({ split, splitLength }: SplitChoice): boolean {
+  if (split !== 'EveryFewDays') return splitLength === null;
+  return (
+    splitLength !== null &&
+    Number.isInteger(splitLength) &&
+    splitLength >= SPLIT_LENGTH_MIN &&
+    splitLength <= SPLIT_LENGTH_MAX
+  );
+}
+
+/** The days in a full block of this split, or null when the month isn't divided. */
+function blockLength({ split, splitLength }: SplitChoice): number | null {
+  switch (split) {
+    case 'Whole':
+      return null;
+    case 'Weekly':
+      return 7;
+    case 'Daily':
+      return 1;
+    case 'EveryFewDays':
+      return splitLength;
+  }
+}
+
+/**
+ * The first and last day of each of the month's blocks, in order. Blocks are counted from the
+ * 1st and the last one ends on the last day of the month. A whole month has none.
+ */
+export function subPeriodDates({ month, year }: CalendarMonth, choice: SplitChoice): PeriodDates[] {
+  const length = blockLength(choice);
+  if (length === null) return [];
+
+  const lastDay = new Date(year, month, 0).getDate();
+  const blocks: PeriodDates[] = [];
+  for (let day = 1; day <= lastDay; day += length) {
+    blocks.push({
+      startDate: toTransactionDate(new Date(year, month - 1, day)),
+      endDate: toTransactionDate(new Date(year, month - 1, Math.min(day + length - 1, lastDay))),
+    });
+  }
+  return blocks;
+}
+
+/** Whether `today` is one of the period's days. */
+export function containsDate({ startDate, endDate }: PeriodDates, today: TransactionDate): boolean {
+  return startDate <= today && today <= endDate;
 }
 
 /**

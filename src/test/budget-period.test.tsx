@@ -28,6 +28,10 @@ const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('butto
 /** The names of the listed Budget Periods, top to bottom. */
 const listedMonths = () => screen.getAllByTestId('budget-period-month').map((row) => row.props.children);
 
+/** What a screen reader calls each listed Sub-Period, top to bottom. */
+const listedSubPeriods = () =>
+  screen.getAllByTestId('sub-period').map((row) => row.props.accessibilityLabel);
+
 test('the user creates their first Budget Period and finds it in the list', async () => {
   await openBudgetTab();
 
@@ -70,6 +74,7 @@ test('opening a Budget Period shows its dates and label', async () => {
   expect(screen.getByText('Tue Dec 01 2026')).toBeOnTheScreen();
   expect(screen.getByText('Thu Dec 31 2026')).toBeOnTheScreen();
   expect(screen.getByText('Current')).toBeOnTheScreen();
+  expect(screen.getByText('Whole month')).toBeOnTheScreen();
   expect(screen.queryByText(/Sub-Period/)).not.toBeOnTheScreen();
 
   await act(() => router.back());
@@ -92,4 +97,39 @@ test('a user who started with next month can still create this month', async () 
   await press('Save');
 
   expect(listedMonths()).toEqual(['January 2027', 'December 2026']);
+});
+
+test('the user creates a period split every few days and sees its Sub-Periods', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+
+  expect(screen.getByRole('radio', { name: 'Whole month' })).toBeChecked();
+  expect(screen.queryByRole('radio', { name: '10 days' })).not.toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('radio', { name: 'Every few days' }));
+
+  expect(screen.getByRole('radio', { name: '2 days' })).not.toBeChecked();
+  expect(screen.getByRole('radio', { name: '15 days' })).toBeOnTheScreen();
+  expect(screen.queryByRole('radio', { name: '1 days' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('radio', { name: '16 days' })).not.toBeOnTheScreen();
+
+  await press('Save');
+
+  expect(await screen.findByText('Choose a length from 2 to 15 days.')).toBeOnTheScreen();
+  expect(screen).toHavePathname('/add-budget-period');
+
+  await fireEvent.press(screen.getByRole('radio', { name: '10 days' }));
+  await press('Save');
+  await press(/December 2026/);
+
+  expect(screen.getByText('Every 10 days')).toBeOnTheScreen();
+  expect(screen.getByRole('heading', { name: 'Sub-Periods' })).toBeOnTheScreen();
+  expect(listedSubPeriods()).toEqual([
+    'Tue Dec 01 2026 to Thu Dec 10 2026',
+    'Fri Dec 11 2026 to Sun Dec 20 2026, today',
+    'Mon Dec 21 2026 to Wed Dec 30 2026',
+    'Thu Dec 31 2026',
+  ]);
+  expect(screen.getByText('Today')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /Dec/ })).not.toBeOnTheScreen();
 });

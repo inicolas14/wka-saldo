@@ -7,7 +7,7 @@ import { getBudgetPeriod, type OpenedBudgetPeriod } from '../application/get-bud
 import { listBudgetPeriods, type ListedBudgetPeriod } from '../application/list-budget-periods';
 import { listCreatableMonths } from '../application/list-creatable-months';
 import type { CreatableMonth } from '../domain/budget-period.rules';
-import type { CalendarMonth } from '../domain/budget-period.schema';
+import type { CreateBudgetPeriod } from '../domain/budget-period.schema';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
 
 /** Every Budget Period, the latest month first. Updates after every save. */
@@ -37,6 +37,6 @@ export function useBudgetPeriod(id: number): OpenedBudgetPeriod | null {
 export function useCreateBudgetPeriod() {
   const database = useDatabase();
 
-  return (month: CalendarMonth) =>
-    notifyIfSaved(createBudgetPeriod(createUnitOfWork(database), month));
+  return (input: CreateBudgetPeriod) =>
+    notifyIfSaved(createBudgetPeriod(createUnitOfWork(database), input));
 }

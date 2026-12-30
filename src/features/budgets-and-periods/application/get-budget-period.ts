@@ -1,21 +1,42 @@
 import type { BudgetPeriodId } from '@/shared/domain/ids';
 import { toTransactionDate } from '@/shared/lib/local-date';
 
-import type { PeriodDates } from '../domain/budget-period.schema';
+import { containsDate } from '../domain/budget-period.rules';
+import type { PeriodDates, SplitChoice, SubPeriod } from '../domain/budget-period.schema';
 import { toListed, type ListedBudgetPeriod } from './list-budget-periods';
 import type { Repositories } from './ports';
 
-export type OpenedBudgetPeriod = ListedBudgetPeriod & PeriodDates;
+export type OpenedSubPeriod = Pick<SubPeriod, 'id'> & PeriodDates & { isToday: boolean };
 
-/** The Budget Period with this id, labeled by its dates as of `now`, or null when there is none. */
+export type OpenedBudgetPeriod = ListedBudgetPeriod &
+  PeriodDates &
+  SplitChoice & { subPeriods: OpenedSubPeriod[] };
+
+/**
+ * The Budget Period with this id and its Sub-Periods in order, or null when there is none. The
+ * label and the Sub-Period marked as today's are worked out as of `now`.
+ */
 export function getBudgetPeriod(
-  { budgetPeriods }: Repositories,
+  { budgetPeriods, subPeriods }: Repositories,
   id: BudgetPeriodId,
   now: Date = new Date(),
 ): OpenedBudgetPeriod | null {
   const period = budgetPeriods.get(id);
   if (!period) return null;
 
-  const { startDate, endDate } = period;
-  return { ...toListed(period, toTransactionDate(now)), startDate, endDate };
+  const today = toTransactionDate(now);
+  const { split, splitLength, startDate, endDate } = period;
+  return {
+    ...toListed(period, today),
+    split,
+    splitLength,
+    startDate,
+    endDate,
+    subPeriods: subPeriods.list(id).map(({ id, startDate, endDate }) => ({
+      id,
+      startDate,
+      endDate,
+      isToday: containsDate({ startDate, endDate }, today),
+    })),
+  };
 }
