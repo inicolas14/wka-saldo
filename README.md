@@ -1,56 +1,71 @@
-# Welcome to your Expo app 👋
+# Saldo
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+An offline-first, single-user budget tracking app for mobile, built with React Native and Expo.
 
-## Get started
+Saldo tracks what comes in, what goes out and where the money lives. Monthly budgets cap spending by category, and whatever is left over can be carried forward.
 
-1. Install dependencies
+> **Status:** early development. The specification in [`docs/`](docs/README.md) describes the planned app, and most of it isn't built yet. Code lives on the `dev` branch; `main` holds the documentation.
 
-   ```bash
-   npm install
-   ```
+## Features (planned)
 
-2. Start the app
+| Module | What it does |
+| --- | --- |
+| [Outbound Transactions](docs/modules-and-features/outbound-transactions.md) | Fixed, variable, discretionary, financial and debt payments, including loans with add-on or reducing-balance interest |
+| [Inbound Transactions](docs/modules-and-features/inbound-transactions.md) | Employment, freelance, passive, liquidation and windfall income |
+| [Budgets & Periods](docs/modules-and-features/budgets-and-periods.md) | Monthly budgets with optional weekly or daily sub-periods, category caps, variance snapshots and a carry-over pool |
+| [Wallets & Ledger](docs/modules-and-features/wallets-and-ledger.md) | Cash, bank, e-wallet and credit card balances, transfers, and a double-entry ledger |
+| [Transaction Corrections](docs/modules-and-features/transaction-corrections.md) | Void and recreate instead of edit or delete, so the audit trail is preserved |
+| [Notifications](docs/modules-and-features/notifications.md) | In-app alerts for period surplus or deficit and upcoming bill and loan due dates |
+| [Dashboard](docs/modules-and-features/dashboard.md) | Live view of the active period, wallet balances, loans, obligations and recent activity |
+| [Reports](docs/modules-and-features/reports.md) | Nine read-only reports, from monthly summaries to loan amortization, with shareable infographics |
 
-   ```bash
-   npx expo start
-   ```
+## Scope
 
-In the output, you'll find options to open the app in a
+- **Offline-first:** data stays on the device, with no backend or account.
+- **Single user, single currency:** no sharing, roles or currency conversion.
+- **In-app notifications only:** no push or email.
+- **Fixed report layouts:** no custom report builder.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Tech stack
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+| Area | Choice |
+| --- | --- |
+| App | Expo SDK 58, React Native, TypeScript |
+| Navigation | Expo Router |
+| Storage | `expo-sqlite` with Drizzle ORM |
+| State | Zustand |
+| UI | Tamagui |
+| Forms and validation | React Hook Form, Zod |
+| Graphics | React Native Skia |
+| Notifications | `expo-notifications` |
+| Testing | Jest, React Native Testing Library |
 
-## Get a fresh project
+## Getting started
 
-When you're ready, run:
+You need [Bun](https://bun.sh).
 
 ```bash
-npm run reset-project
+git switch dev
+bun install
+bunx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/), an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/) or an [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/).
 
-### Other setup steps
+## Project structure
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```
+src/
+  app/         Expo Router screens
+  features/    One folder per module, layered as domain, application, infrastructure and ui
+  shared/      Code used across modules
+  providers/   App-level providers
+  test/        Test fakes
+docs/          Specification and implementation plan
+```
 
-## Learn more
+## Documentation
 
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- [System requirements and design](docs/README.md)
+- [Module specifications](docs/modules-and-features/)
+- [Implementation plan](docs/implementation-plan.md)
