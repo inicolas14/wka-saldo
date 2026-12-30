@@ -29,3 +29,6 @@ export const BudgetPeriodSchema = CalendarMonthSchema.extend({
   closedDate: z.iso.datetime().nullable(),
 });
 export type BudgetPeriod = z.infer<typeof BudgetPeriodSchema>;
+
+/** A period's first and last day. */
+export type PeriodDates = Pick<BudgetPeriod, 'startDate' | 'endDate'>;
