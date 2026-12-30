@@ -118,11 +118,17 @@ export function lastLateEntryDay({ endDate }: PeriodDates): TransactionDate {
   return toTransactionDate(date);
 }
 
-/** Why a period can't be closed by hand on `today`, or null when it is one of its Late-Entry Days. */
+export type ClosingRefusal = 'PeriodClosed' | 'PeriodNotEnded' | 'LateEntryDaysOver';
+
+/**
+ * Why a period can't be closed by hand on `today`, or null when it is open and `today` is one of
+ * its Late-Entry Days.
+ */
 export function closingRefusal(
-  period: PeriodDates,
+  period: PeriodDates & Pick<BudgetPeriod, 'isClosed'>,
   today: TransactionDate,
-): 'PeriodNotEnded' | 'LateEntryDaysOver' | null {
+): ClosingRefusal | null {
+  if (period.isClosed) return 'PeriodClosed';
   if (today <= period.endDate) return 'PeriodNotEnded';
   return today <= lastLateEntryDay(period) ? null : 'LateEntryDaysOver';
 }

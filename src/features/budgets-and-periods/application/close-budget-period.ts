@@ -2,12 +2,12 @@ import type { BudgetPeriodId } from '@/shared/domain/ids';
 import { toTransactionDate } from '@/shared/lib/local-date';
 import { err, type Result } from '@/shared/lib/result';
 
-import { closingRefusal } from '../domain/budget-period.rules';
+import { closingRefusal, type ClosingRefusal } from '../domain/budget-period.rules';
 import { changeOpenPeriod } from './change-open-period';
 import { closePeriod } from './close-period';
 import type { UnitOfWork } from './ports';
 
-export type CloseBudgetPeriodError = 'PeriodClosed' | 'PeriodNotEnded' | 'LateEntryDaysOver';
+export type CloseBudgetPeriodError = ClosingRefusal;
 
 /** Closes an open Budget Period by hand, which is allowed only during its Late-Entry Days. */
 export function closeBudgetPeriod(

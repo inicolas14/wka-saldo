@@ -46,7 +46,7 @@ export function getBudgetPeriod(
     splitLength,
     useSplitNextMonth,
     isClosed,
-    canClose: !isClosed && closingRefusal(period, today) === null,
+    canClose: closingRefusal(period, today) === null,
     closedOn: closedDate === null ? null : toTransactionDate(new Date(closedDate)),
     startDate,
     endDate,
