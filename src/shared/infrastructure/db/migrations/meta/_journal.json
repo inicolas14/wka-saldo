@@ -8,6 +8,20 @@
       "when": 1798650674363,
       "tag": "0000_smart_toro",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798651387094,
+      "tag": "0001_wallets_and_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798651390070,
+      "tag": "0002_ledger_append_only",
+      "breakpoints": true
     }
   ]
 }

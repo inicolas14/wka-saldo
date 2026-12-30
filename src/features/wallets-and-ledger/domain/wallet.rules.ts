@@ -9,6 +9,10 @@ export function normalBalanceFor(type: WalletType): NormalBalance {
     return type === "CreditCard" ? "Credit" : "Debit";
 }
 
+export function canGoBelowZero(type: WalletType): boolean {
+    return type === "CreditCard";
+}
+
 export function renameWallet(
     wallet: Wallet,
     input: RenameWallet,
