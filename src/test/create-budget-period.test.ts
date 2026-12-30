@@ -29,7 +29,7 @@ async function setUp() {
   const repositories = createRepositories(database);
 
   const create = (month: number, year: number, now = NOW, choice: SplitChoice = WHOLE) =>
-    createBudgetPeriod(unitOfWork, { month, year, ...choice }, now);
+    createBudgetPeriod(unitOfWork, { month, year, ...choice, useSplitNextMonth: false }, now);
   const listed = (now = NOW) =>
     listBudgetPeriods(repositories, now).map(({ month, year, label }) => [month, year, label]);
 
@@ -134,6 +134,8 @@ test.each([
     label: 'Current',
     split: 'Whole',
     splitLength: null,
+    useSplitNextMonth: false,
+    isClosed: false,
     subPeriods: [],
   });
 });

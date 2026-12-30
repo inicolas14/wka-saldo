@@ -21,5 +21,8 @@ export function createSubPeriodRepository(database: Database): SubPeriodReposito
         .where(eq(subPeriod.budgetPeriodId, budgetPeriodId))
         .orderBy(asc(subPeriod.startDate))
         .all(),
+    deleteAll: (budgetPeriodId) => {
+      database.delete(subPeriod).where(eq(subPeriod.budgetPeriodId, budgetPeriodId)).run();
+    },
   };
 }

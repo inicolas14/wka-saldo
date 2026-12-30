@@ -2,16 +2,19 @@ import { act, fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
+import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
 import { openDatabase } from '@/shared/infrastructure/db/client';
 
 import { createTestDatabase } from './database';
 
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+
 jest.mock('@/shared/infrastructure/db/client', () => ({ openDatabase: jest.fn() }));
 
 beforeEach(async () => {
-  const database = await createTestDatabase();
+  database = await createTestDatabase();
   chooseCurrency(createUnitOfWork(database), 'PHP');
   jest.mocked(openDatabase).mockReturnValue(database);
   jest.useFakeTimers({ now: new Date(2026, 11, 15, 12) });
@@ -122,7 +125,8 @@ test('the user creates a period split every few days and sees its Sub-Periods', 
   await press('Save');
   await press(/December 2026/);
 
-  expect(screen.getByText('Every 10 days')).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Every few days' })).toBeChecked();
+  expect(screen.getByRole('radio', { name: '10 days' })).toBeChecked();
   expect(screen.getByRole('heading', { name: 'Sub-Periods' })).toBeOnTheScreen();
   expect(listedSubPeriods()).toEqual([
     'Tue Dec 01 2026 to Thu Dec 10 2026',
@@ -132,4 +136,120 @@ test('the user creates a period split every few days and sees its Sub-Periods', 
   ]);
   expect(screen.getByText('Today')).toBeOnTheScreen();
   expect(screen.queryByRole('button', { name: /Dec/ })).not.toBeOnTheScreen();
+});
+
+const radio = (name: string) => screen.getByRole('radio', { name });
+
+const tickBox = () => screen.getByRole('checkbox', { name: 'Use this split next month' });
+
+test('the user changes the split of a period and sees the new Sub-Periods', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await press('Save');
+  await press(/December 2026/);
+
+  expect(radio('Whole month')).toBeChecked();
+  expect(screen.queryByTestId('sub-period')).not.toBeOnTheScreen();
+
+  await fireEvent.press(radio('Weekly'));
+
+  expect(radio('Weekly')).toBeChecked();
+  expect(listedSubPeriods()).toEqual([
+    'Tue Dec 01 2026 to Mon Dec 07 2026',
+    'Tue Dec 08 2026 to Mon Dec 14 2026',
+    'Tue Dec 15 2026 to Mon Dec 21 2026, today',
+    'Tue Dec 22 2026 to Mon Dec 28 2026',
+    'Tue Dec 29 2026 to Thu Dec 31 2026',
+  ]);
+
+  await fireEvent.press(radio('Every few days'));
+
+  // Nothing is replaced until a length is chosen.
+  expect(radio('Every few days')).toBeChecked();
+  expect(radio('10 days')).not.toBeChecked();
+  expect(listedSubPeriods()).toHaveLength(5);
+
+  await fireEvent.press(radio('15 days'));
+
+  expect(listedSubPeriods()).toEqual([
+    'Tue Dec 01 2026 to Tue Dec 15 2026, today',
+    'Wed Dec 16 2026 to Wed Dec 30 2026',
+    'Thu Dec 31 2026',
+  ]);
+
+  await fireEvent.press(radio('10 days'));
+
+  expect(radio('10 days')).toBeChecked();
+  expect(listedSubPeriods()).toHaveLength(4);
+
+  await fireEvent.press(radio('Whole month'));
+
+  expect(screen.queryByRole('radio', { name: '10 days' })).not.toBeOnTheScreen();
+  expect(screen.queryByTestId('sub-period')).not.toBeOnTheScreen();
+});
+
+test('the next period starts from a split ticked on the period screen', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+
+  expect(tickBox()).not.toBeChecked();
+
+  await press('Save');
+  await press(/December 2026/);
+
+  expect(tickBox()).not.toBeChecked();
+
+  await fireEvent.press(radio('Every few days'));
+  await fireEvent.press(radio('10 days'));
+  await fireEvent.press(tickBox());
+
+  expect(tickBox()).toBeChecked();
+
+  await act(() => router.back());
+  await press('Create next month');
+
+  expect(radio('Every few days')).toBeChecked();
+  expect(radio('10 days')).toBeChecked();
+  expect(tickBox()).toBeChecked();
+
+  // The starting values can be changed.
+  await fireEvent.press(radio('Weekly'));
+  await fireEvent.press(tickBox());
+  await press('Save');
+  await press(/January 2027/);
+
+  expect(radio('Weekly')).toBeChecked();
+  expect(tickBox()).not.toBeChecked();
+});
+
+test('a tick set in the creation form is saved with the period', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await fireEvent.press(tickBox());
+  await press('Save');
+  await press(/December 2026/);
+
+  expect(tickBox()).toBeChecked();
+
+  await fireEvent.press(tickBox());
+
+  expect(tickBox()).not.toBeChecked();
+});
+
+test('a closed period shows its split and tick without controls', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await press('Save');
+  database
+    .update(budgetPeriod)
+    .set({ isClosed: true, closedDate: '2027-01-04T00:00:00.000Z' })
+    .run();
+
+  await press(/December 2026/);
+
+  expect(screen.getByText('Whole month')).toBeOnTheScreen();
+  expect(screen.getByText('Use this split next month')).toBeOnTheScreen();
+  expect(screen.getByText('No')).toBeOnTheScreen();
+  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('checkbox')).not.toBeOnTheScreen();
 });

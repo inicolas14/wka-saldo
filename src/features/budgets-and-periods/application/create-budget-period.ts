@@ -20,7 +20,7 @@ export type CreateBudgetPeriodError = 'MonthNotAllowed' | 'MonthExists' | 'Inval
  */
 export function createBudgetPeriod(
   unitOfWork: UnitOfWork,
-  { month, year, split, splitLength }: CreateBudgetPeriod,
+  { month, year, split, splitLength, useSplitNextMonth }: CreateBudgetPeriod,
   now: Date = new Date(),
 ): Result<BudgetPeriodId, CreateBudgetPeriodError> {
   const allowed = creatableMonths(toTransactionDate(now));
@@ -37,7 +37,7 @@ export function createBudgetPeriod(
         year,
         split,
         splitLength,
-        useSplitNextMonth: false,
+        useSplitNextMonth,
         ...monthDates({ month, year }),
       });
       subPeriods.insert(id, subPeriodDates({ month, year }, { split, splitLength }));

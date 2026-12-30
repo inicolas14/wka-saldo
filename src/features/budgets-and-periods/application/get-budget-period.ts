@@ -2,7 +2,12 @@ import type { BudgetPeriodId } from '@/shared/domain/ids';
 import { toTransactionDate } from '@/shared/lib/local-date';
 
 import { containsDate } from '../domain/budget-period.rules';
-import type { PeriodDates, SplitChoice, SubPeriod } from '../domain/budget-period.schema';
+import type {
+  BudgetPeriod,
+  PeriodDates,
+  SplitChoice,
+  SubPeriod,
+} from '../domain/budget-period.schema';
 import { toListed, type ListedBudgetPeriod } from './list-budget-periods';
 import type { Repositories } from './ports';
 
@@ -10,7 +15,8 @@ export type OpenedSubPeriod = Pick<SubPeriod, 'id'> & PeriodDates & { isToday: b
 
 export type OpenedBudgetPeriod = ListedBudgetPeriod &
   PeriodDates &
-  SplitChoice & { subPeriods: OpenedSubPeriod[] };
+  SplitChoice &
+  Pick<BudgetPeriod, 'useSplitNextMonth' | 'isClosed'> & { subPeriods: OpenedSubPeriod[] };
 
 /**
  * The Budget Period with this id and its Sub-Periods in order, or null when there is none. The
@@ -25,11 +31,13 @@ export function getBudgetPeriod(
   if (!period) return null;
 
   const today = toTransactionDate(now);
-  const { split, splitLength, startDate, endDate } = period;
+  const { split, splitLength, useSplitNextMonth, isClosed, startDate, endDate } = period;
   return {
     ...toListed(period, today),
     split,
     splitLength,
+    useSplitNextMonth,
+    isClosed,
     startDate,
     endDate,
     subPeriods: subPeriods.list(id).map(({ id, startDate, endDate }) => ({

@@ -1,13 +1,20 @@
 import { useDatabase } from '@/providers/database-provider';
-import { BudgetPeriodIdSchema } from '@/shared/domain/ids';
+import { BudgetPeriodIdSchema, type BudgetPeriodId } from '@/shared/domain/ids';
 import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
+import { changeSplit } from '../application/change-split';
 import { createBudgetPeriod } from '../application/create-budget-period';
 import { getBudgetPeriod, type OpenedBudgetPeriod } from '../application/get-budget-period';
+import { getStartingSplit } from '../application/get-starting-split';
 import { listBudgetPeriods, type ListedBudgetPeriod } from '../application/list-budget-periods';
 import { listCreatableMonths } from '../application/list-creatable-months';
+import { setUseSplitNextMonth } from '../application/set-use-split-next-month';
 import type { CreatableMonth } from '../domain/budget-period.rules';
-import type { CreateBudgetPeriod } from '../domain/budget-period.schema';
+import type {
+  CalendarMonth,
+  CreateBudgetPeriod,
+  SplitChoice,
+} from '../domain/budget-period.schema';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
 
 /** Every Budget Period, the latest month first. Updates after every save. */
@@ -39,4 +46,27 @@ export function useCreateBudgetPeriod() {
 
   return (input: CreateBudgetPeriod) =>
     notifyIfSaved(createBudgetPeriod(createUnitOfWork(database), input));
+}
+
+/** Returns a function that gives the split and tick a new period for a month starts with. */
+export function useStartingSplit() {
+  const database = useDatabase();
+
+  return (month: CalendarMonth) => getStartingSplit(createRepositories(database), month);
+}
+
+/** Returns a function that changes a period's split and reloads the screens showing it. */
+export function useChangeSplit() {
+  const database = useDatabase();
+
+  return (id: BudgetPeriodId, choice: SplitChoice) =>
+    notifyIfSaved(changeSplit(createUnitOfWork(database), id, choice));
+}
+
+/** Returns a function that sets or clears a period's tick and reloads the screens showing it. */
+export function useSetUseSplitNextMonth() {
+  const database = useDatabase();
+
+  return (id: BudgetPeriodId, useSplitNextMonth: boolean) =>
+    notifyIfSaved(setUseSplitNextMonth(createUnitOfWork(database), id, useSplitNextMonth));
 }

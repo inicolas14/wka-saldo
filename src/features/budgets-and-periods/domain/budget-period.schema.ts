@@ -36,8 +36,11 @@ export type PeriodDates = Pick<BudgetPeriod, 'startDate' | 'endDate'>;
 /** How a Budget Period is divided, with the block length when it is every few days. */
 export type SplitChoice = Pick<BudgetPeriod, 'split' | 'splitLength'>;
 
+/** A split and whether "Use this split next month" is ticked. */
+export type SplitSettings = SplitChoice & Pick<BudgetPeriod, 'useSplitNextMonth'>;
+
 /** What the user chooses to create a Budget Period. */
-export type CreateBudgetPeriod = CalendarMonth & SplitChoice;
+export type CreateBudgetPeriod = CalendarMonth & SplitSettings;
 
 /** One block of a split Budget Period. */
 export const SubPeriodSchema = z.object({

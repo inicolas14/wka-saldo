@@ -5,6 +5,7 @@ import type {
   BudgetPeriod,
   CalendarMonth,
   PeriodDates,
+  SplitChoice,
   SubPeriod,
 } from '../domain/budget-period.schema';
 
@@ -16,8 +17,12 @@ export interface BudgetPeriodRepository {
   get(id: BudgetPeriodId): BudgetPeriod | null;
   /** Whether this month has a period. */
   monthExists(month: CalendarMonth): boolean;
+  /** The period of the latest month before this one, or null when there is none. */
+  latestBefore(month: CalendarMonth): BudgetPeriod | null;
   /** Every period, the latest month first. */
   list(): BudgetPeriod[];
+  updateSplit(id: BudgetPeriodId, choice: SplitChoice): void;
+  updateUseSplitNextMonth(id: BudgetPeriodId, useSplitNextMonth: boolean): void;
 }
 
 export interface SubPeriodRepository {
@@ -25,6 +30,8 @@ export interface SubPeriodRepository {
   insert(budgetPeriodId: BudgetPeriodId, blocks: PeriodDates[]): void;
   /** The period's Sub-Periods, the earliest first. */
   list(budgetPeriodId: BudgetPeriodId): SubPeriod[];
+  /** Removes all of the period's Sub-Periods. */
+  deleteAll(budgetPeriodId: BudgetPeriodId): void;
 }
 
 export type Repositories = {

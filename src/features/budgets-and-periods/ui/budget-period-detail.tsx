@@ -1,14 +1,47 @@
+import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
 
 import { formatTransactionDate } from '@/shared/lib/local-date';
+import { Checkbox } from '@/shared/ui/checkbox';
+import { ErrorText } from '@/shared/ui/form-field';
 
+import type { ChangeSplitError } from '../application/change-split';
 import type { OpenedBudgetPeriod, OpenedSubPeriod } from '../application/get-budget-period';
+import type { SetUseSplitNextMonthError } from '../application/set-use-split-next-month';
+import type { Split, SplitChoice } from '../domain/budget-period.schema';
 import { formatMonth } from './month';
 import { formatSplit } from './split';
+import { SplitField, SplitLengthField, USE_SPLIT_NEXT_MONTH_LABEL } from './split-fields';
 
-/** A Budget Period's month, label, first and last day, split and Sub-Periods. */
-export function BudgetPeriodDetail({ period }: { period: OpenedBudgetPeriod }) {
+type ChangeError = ChangeSplitError | SetUseSplitNextMonthError;
+
+const ERROR_MESSAGES: Record<ChangeError, string> = {
+  InvalidSplitLength: 'That block length is not allowed.',
+  PeriodClosed: 'This Budget Period is closed.',
+};
+
+type Changed = { ok: true } | { ok: false; error: ChangeError };
+
+type BudgetPeriodDetailProps = {
+  period: OpenedBudgetPeriod;
+  onChangeSplit: (choice: SplitChoice) => Changed;
+  onChangeUseSplitNextMonth: (useSplitNextMonth: boolean) => Changed;
+};
+
+/**
+ * A Budget Period's month, label, first and last day, split, "Use this split next month" box and
+ * Sub-Periods. The split and the box can be changed while the period is open; a refusal returned
+ * by either callback is shown.
+ */
+export function BudgetPeriodDetail({
+  period,
+  onChangeSplit,
+  onChangeUseSplitNextMonth,
+}: BudgetPeriodDetailProps) {
+  const [error, setError] = useState<ChangeError | null>(null);
+  const report = (result: Changed) => setError(result.ok ? null : result.error);
+
   return (
     <ScrollView>
       <YStack gap={12} p={16}>
@@ -24,10 +57,67 @@ export function BudgetPeriodDetail({ period }: { period: OpenedBudgetPeriod }) {
         </YStack>
         <DetailRow label="Starts" value={formatTransactionDate(period.startDate)} />
         <DetailRow label="Ends" value={formatTransactionDate(period.endDate)} />
-        <DetailRow label="Split" value={formatSplit(period)} />
+        {period.isClosed ? (
+          <>
+            <DetailRow label="Split" value={formatSplit(period)} />
+            <DetailRow
+              label={USE_SPLIT_NEXT_MONTH_LABEL}
+              value={period.useSplitNextMonth ? 'Yes' : 'No'}
+            />
+          </>
+        ) : (
+          <YStack gap={12}>
+            <SplitControls period={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            <Checkbox
+              label={USE_SPLIT_NEXT_MONTH_LABEL}
+              checked={period.useSplitNextMonth}
+              onChange={(value) => report(onChangeUseSplitNextMonth(value))}
+            />
+            {error && <ErrorText message={ERROR_MESSAGES[error]} />}
+          </YStack>
+        )}
         {period.subPeriods.length > 0 && <SubPeriodList subPeriods={period.subPeriods} />}
       </YStack>
     </ScrollView>
+  );
+}
+
+/**
+ * The period's split and, for every few days, its block length. Choosing a split calls
+ * `onChange` at once, except every few days, which calls it when a length is chosen.
+ */
+function SplitControls({
+  period,
+  onChange,
+}: {
+  period: SplitChoice;
+  onChange: (choice: SplitChoice) => void;
+}) {
+  // Every few days has been chosen and is waiting for its length.
+  const [choosingLength, setChoosingLength] = useState(false);
+  const split = choosingLength ? 'EveryFewDays' : period.split;
+
+  const chooseSplit = (next: Split) => {
+    setChoosingLength(next === 'EveryFewDays' && period.split !== 'EveryFewDays');
+    if (next !== 'EveryFewDays' && next !== period.split) {
+      onChange({ split: next, splitLength: null });
+    }
+  };
+
+  const chooseLength = (splitLength: number) => {
+    setChoosingLength(false);
+    if (period.split !== 'EveryFewDays' || splitLength !== period.splitLength) {
+      onChange({ split: 'EveryFewDays', splitLength });
+    }
+  };
+
+  return (
+    <>
+      <SplitField label="Split" value={split} onChange={chooseSplit} />
+      {split === 'EveryFewDays' && (
+        <SplitLengthField value={period.splitLength} onChange={chooseLength} />
+      )}
+    </>
   );
 }
 

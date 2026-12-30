@@ -7,6 +7,7 @@ import {
   type CalendarMonth,
   type PeriodDates,
   type SplitChoice,
+  type SplitSettings,
 } from './budget-period.schema';
 
 export type PeriodLabel = 'Upcoming' | 'Current';
@@ -35,6 +36,19 @@ export function monthDates({ month, year }: CalendarMonth): PeriodDates {
     startDate: toTransactionDate(new Date(year, month - 1, 1)),
     endDate: toTransactionDate(new Date(year, month, 0)),
   };
+}
+
+/**
+ * The split a new period starts with, given the most recent period before it, or null when there
+ * is none. A ticked period's split, length and tick are copied; otherwise it is whole and
+ * unticked.
+ */
+export function startingSplit(previous: SplitSettings | null): SplitSettings {
+  if (!previous?.useSplitNextMonth) {
+    return { split: 'Whole', splitLength: null, useSplitNextMonth: false };
+  }
+  const { split, splitLength, useSplitNextMonth } = previous;
+  return { split, splitLength, useSplitNextMonth };
 }
 
 /**
