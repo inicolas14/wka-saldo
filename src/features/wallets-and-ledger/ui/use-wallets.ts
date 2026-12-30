@@ -1,9 +1,10 @@
 import { useDatabase } from '@/providers/database-provider';
-import { WalletIdSchema } from '@/shared/domain/ids';
-import { notifySaved, useSavedData } from '@/shared/ui/saved-data';
+import { WalletIdSchema, type WalletId } from '@/shared/domain/ids';
+import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
+import { archiveWallet, renameWallet, restoreWallet } from '../application/change-wallet';
 import { getWallet, type WalletWithEntries } from '../application/get-wallet';
-import { listWallets, type WalletGroup } from '../application/list-wallets';
+import { listArchivedWallets, listWallets, type WalletGroup } from '../application/list-wallets';
 import { openWallet } from '../application/open-wallet';
 import type { CreateWallet } from '../domain/wallet.schema';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
@@ -12,6 +13,12 @@ import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-
 export function useWalletGroups(): WalletGroup[] {
   const database = useDatabase();
   return useSavedData(() => listWallets(createRepositories(database)));
+}
+
+/** The Archived Wallets grouped by type. Updates after every save. */
+export function useArchivedWalletGroups(): WalletGroup[] {
+  const database = useDatabase();
+  return useSavedData(() => listArchivedWallets(createRepositories(database)));
 }
 
 /** The Wallet with this id and its entries, or null when there is none. Updates after every save. */
@@ -33,9 +40,27 @@ export function useHasWallets(): boolean {
 export function useOpenWallet() {
   const database = useDatabase();
 
-  return (input: CreateWallet) => {
-    const result = openWallet(createUnitOfWork(database), input);
-    if (result.ok) notifySaved();
-    return result;
+  return (input: CreateWallet) => notifyIfSaved(openWallet(createUnitOfWork(database), input));
+}
+
+/**
+ * Returns functions that rename, archive and restore a Wallet, each reloading the screens showing
+ * Wallets when it succeeds.
+ */
+export function useWalletChanges() {
+  const database = useDatabase();
+
+  return {
+    rename: (id: WalletId, name: string) =>
+      notifyIfSaved(renameWallet(createUnitOfWork(database), id, { name })),
+    archive: (id: WalletId) => notifyIfSaved(archiveWallet(createUnitOfWork(database), id)),
+    restore: (id: WalletId, name?: string) =>
+      notifyIfSaved(
+        restoreWallet(
+          createUnitOfWork(database),
+          id,
+          name === undefined ? undefined : { name },
+        ),
+      ),
   };
 }

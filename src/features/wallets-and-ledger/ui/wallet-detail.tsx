@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
 
@@ -28,15 +29,24 @@ function describeEntry({ sourceType, counterpart }: WalletEntry): string {
   return `${TRANSFER_DESCRIPTIONS[counterpart.flow]} ${counterpart.name}`;
 }
 
-type WalletDetailProps = { wallet: WalletWithEntries; currency: Currency };
+type WalletDetailProps = {
+  wallet: WalletWithEntries;
+  currency: Currency;
+  /** Shown under the balance. */
+  actions?: ReactNode;
+};
 
-/** A Wallet's name, type and balance, above its entries in the order given. */
-export function WalletDetail({ wallet, currency }: WalletDetailProps) {
+/**
+ * A Wallet's name, type, whether it is archived, and balance, above its entries in the order
+ * given.
+ */
+export function WalletDetail({ wallet, currency, actions }: WalletDetailProps) {
   return (
     <FlatList
       data={wallet.entries}
       keyExtractor={(entry) => String(entry.id)}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <YStack gap={4} pb={16}>
           <Text role="heading" fontSize={22} fontWeight="700" color="color">
@@ -45,6 +55,11 @@ export function WalletDetail({ wallet, currency }: WalletDetailProps) {
           <Text fontSize={14} color="color-8">
             {WALLET_TYPE_LABELS[wallet.walletType].one}
           </Text>
+          {!wallet.isActive && (
+            <Text fontSize={14} fontWeight="700" color="color-8">
+              Archived
+            </Text>
+          )}
           <WalletBalance
             walletType={wallet.walletType}
             balance={wallet.balance}
@@ -52,6 +67,7 @@ export function WalletDetail({ wallet, currency }: WalletDetailProps) {
             fontSize={28}
             fontWeight="700"
           />
+          {actions}
         </YStack>
       }
       ListEmptyComponent={<EmptyState message="No entries yet." />}
