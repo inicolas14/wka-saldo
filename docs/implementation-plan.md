@@ -16,8 +16,8 @@ As of 2026-12-30. Code lives on the `dev` branch; `main` holds the documentation
 
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
-| 0 | Repo & Tooling Bootstrap | In progress |
-| 1 | Wallets & Ledger | In progress — ID, money and result primitives, zod schemas, wallet rules and repository ports only; no tables, and the app still shows the Expo starter screens |
+| 0 | Repo & Tooling Bootstrap | Done, except checking the app on a simulator or device |
+| 1 | Wallets & Ledger | In progress — ID, money and result primitives, zod schemas, wallet rules, repository ports and the `LedgerTotals` type only; no tables, and the app still shows the Expo starter screens |
 | 2 | Budget Periods & Sub-Periods | Not started |
 | 3 | Outbound Transactions (incl. Loans) | Not started |
 | 4 | Inbound Transactions | Not started |
@@ -140,14 +140,19 @@ The module docs leave these undecided. Each one should be answered, and the modu
 - Expo app scaffolded with TypeScript and `expo-router`.
 - Core libraries installed: Drizzle, `expo-sqlite`, Zustand, Tamagui, `react-hook-form`, `zod`, Skia, `expo-notifications`, `jest` + `jest-expo` + `@testing-library/react-native`.
 - Feature module and shared layer folders created.
+- `package.json` scripts: `lint`, `typecheck`, `test`, `test:watch`, `db:generate`.
+- ESLint, on version 9 because `eslint-plugin-react` does not support 10 yet.
+- Jest with the `jest-expo` preset, extended to transform Tamagui's packages.
+- Tamagui's default config in `tamagui.config.ts`. It needs no Babel or Metro changes; its optional compiler is left for Phase 10.
+- `drizzle-kit`, reading `src/features/*/infrastructure/*.table.ts` and writing to `src/shared/infrastructure/db/migrations/`. Babel and Metro bundle the generated SQL, confirmed with a temporary table on Android, iOS and web.
+- Typecheck and lint errors fixed. `domain/ledger.rules` holds only the `LedgerTotals` type for now.
+- Bun pinned to 1.4.2 in `package.json`; 1.3.14 cannot read `bun.lock`.
+- A smoke test that renders a Tamagui component with app code.
+
+**Checked on 2026-12-30:** a fresh clone installs from the lockfile and passes `lint`, `typecheck` and `test`. The app renders on web and bundles for Android and iOS.
 
 **Remaining:**
-- `package.json` scripts: `typecheck`, `test`, `test:watch` (`lint` exists).
-- Config for ESLint, Jest (`jest-expo` preset, `@/` path alias), Tamagui and `drizzle-kit`, plus the Babel/Metro changes Tamagui and Drizzle migrations need.
-- Fix the typecheck: `ports.ts` imports `../domain/ledger.rules`, which was never committed. Adding that file belongs to Phase 1, but at least its `LedgerTotals` type is needed here to get a clean run.
-- Recheck the type error in the starter's `app-tabs.web.tsx` with dependencies installed from the lockfile, and fix it if it is still there.
-- Pin the Bun version the project expects: Bun 1.3.14 cannot read the committed `bun.lock`.
-- One smoke test.
+- Run the app on an Android or iOS simulator or device.
 
 **Definition of done:** On a fresh clone, `bun install --frozen-lockfile` succeeds, `bunx expo start` renders the app on a simulator/device, and `bun run lint`, `bun run typecheck` and `bun run test` all pass.
 
@@ -321,6 +326,7 @@ The module docs leave these undecided. Each one should be answered, and the modu
 
 **Deliverables:**
 - Accessibility pass on Tamagui components (labels, contrast, touch targets).
+- Tamagui's optimizing compiler, if measurements show it helps.
 - Performance check on the heaviest aggregation queries (wallet balances, Dashboard, multi-period Reports) against a large seeded dataset (multi-year of periods/transactions).
 - Ledger integrity check over that dataset: every `LedgerTransaction` balances, and every money-moving record has its posting.
 - Empty-state and error-state audit across every screen (no wallets, no active period, no loans, no notifications, first-run with zero data).

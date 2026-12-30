@@ -4,7 +4,7 @@ An offline-first, single-user budget tracking app for mobile, built with React N
 
 Saldo tracks what comes in, what goes out and where the money lives. Monthly budgets cap spending by category, and whatever is left over can be carried forward.
 
-> **Status:** early development. The specification in [`docs/`](docs/README.md) describes the planned app, and most of it isn't built yet. Code lives on the `dev` branch; `main` holds the documentation.
+> **Status:** early development. The project tooling is in place and Wallets & Ledger is next; none of the features below work yet. See the [implementation plan](docs/implementation-plan.md#status) for progress. Code lives on the `dev` branch; `main` holds the documentation.
 
 ## Features (planned)
 
@@ -42,7 +42,7 @@ Saldo tracks what comes in, what goes out and where the money lives. Monthly bud
 
 ## Getting started
 
-You need [Bun](https://bun.sh).
+You need [Bun](https://bun.sh) 1.4.2 or later. Older versions may not be able to read the lockfile.
 
 ```bash
 git switch dev
@@ -51,6 +51,17 @@ bunx expo start
 ```
 
 Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/), an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/) or an [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/).
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `bun run lint` | Lint with ESLint |
+| `bun run typecheck` | Check types with TypeScript |
+| `bun run test` | Run the Jest tests; `bun run test:watch` reruns them on change |
+| `bun run db:generate` | Generate SQL migrations from the Drizzle tables, once a module defines some |
+
+Use `bun run test`, not `bun test`, which starts Bun's own test runner instead of Jest.
 
 ## Project structure
 
