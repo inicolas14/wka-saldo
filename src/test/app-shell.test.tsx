@@ -2,26 +2,40 @@ import { act, fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
+import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
+import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import { openDatabase } from '@/shared/infrastructure/db/client';
+
+import { createTestDatabase } from './database';
+
+jest.mock('@/shared/infrastructure/db/client', () => ({ openDatabase: jest.fn() }));
+
+beforeEach(async () => {
+  const database = await createTestDatabase();
+  chooseCurrency(createUnitOfWork(database), 'PHP');
+  jest.mocked(openDatabase).mockReturnValue(database);
+});
+
 test('the Dashboard points to Wallets and takes the user there', async () => {
   await renderRouter('./src/app');
 
-  await fireEvent.press(screen.getByRole('button', { name: 'Go to Wallets' }));
+  await fireEvent.press(await screen.findByRole('button', { name: 'Go to Wallets' }));
 
   expect(screen).toHavePathname('/wallets');
   expect(screen.getByText("Wallets aren't available yet.")).toBeOnTheScreen();
 });
 
 test.each([
-  ['Notifications', '/notifications'],
-  ['Settings', '/settings'],
-])('the %s header icon opens its screen and going back returns', async (label, path) => {
+  ['Notifications', '/notifications', "Notifications aren't available yet."],
+  ['Settings', '/settings', 'Philippine Peso (PHP) · ₱'],
+])('the %s header icon opens its screen and going back returns', async (label, path, content) => {
   await renderRouter('./src/app');
 
   // Every mounted tab has its own header; the first belongs to the Dashboard.
-  await fireEvent.press(screen.getAllByRole('button', { name: label })[0]);
+  await fireEvent.press((await screen.findAllByRole('button', { name: label }))[0]);
 
   expect(screen).toHavePathname(path);
-  expect(screen.getByText(`${label} aren't available yet.`)).toBeOnTheScreen();
+  expect(screen.getByText(content)).toBeOnTheScreen();
 
   await act(() => router.back());
 

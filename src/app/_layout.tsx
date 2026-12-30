@@ -1,15 +1,34 @@
 import { Stack } from 'expo-router';
 
+import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
+import { DatabaseProvider } from '@/providers/database-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
 
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <Stack>
+      <DatabaseProvider>
+        <RootStack />
+      </DatabaseProvider>
+    </ThemeProvider>
+  );
+}
+
+/** Only the currency screen is reachable until a currency is chosen; then the rest of the app is. */
+function RootStack() {
+  const hasCurrency = useCurrency() !== null;
+
+  return (
+    <Stack>
+      <Stack.Protected guard={hasCurrency}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
-      </Stack>
-    </ThemeProvider>
+        <Stack.Screen name="currency" options={{ title: 'Currency' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!hasCurrency}>
+        <Stack.Screen name="choose-currency" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
   );
 }
