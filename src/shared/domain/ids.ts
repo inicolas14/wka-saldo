@@ -5,3 +5,6 @@ export type WalletId = z.infer<typeof WalletIdSchema>;
 
 export const TransferIdSchema = z.number().int().positive().brand<"TransferId">();
 export type TransferId = z.infer<typeof TransferIdSchema>;
+
+export const BudgetPeriodIdSchema = z.number().int().positive().brand<"BudgetPeriodId">();
+export type BudgetPeriodId = z.infer<typeof BudgetPeriodIdSchema>;
