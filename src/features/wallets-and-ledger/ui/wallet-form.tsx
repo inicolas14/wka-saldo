@@ -1,20 +1,18 @@
-import NativeDatePicker from '@expo/ui/community/datetime-picker';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState, type ReactNode } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, ScrollView } from 'react-native';
-import { Button, Input, Text, XStack, YStack } from 'tamagui';
+import { ScrollView } from 'react-native';
+import { Button, Input, YStack } from 'tamagui';
 import { z } from 'zod';
 
 import type { Currency } from '@/shared/domain/currency';
-import { isAmountInput, negateMoney, parseMoney } from '@/shared/domain/money';
+import { negateMoney, parseMoney } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
-import { TransactionDateSchema, type TransactionDate } from '@/shared/domain/transaction-date';
-import {
-  formatTransactionDate,
-  toLocalMidnight,
-  toTransactionDate,
-} from '@/shared/lib/local-date';
+import { TransactionDateSchema } from '@/shared/domain/transaction-date';
+import { toTransactionDate } from '@/shared/lib/local-date';
+import { AmountInput } from '@/shared/ui/amount-input';
+import { Choice } from '@/shared/ui/choice';
+import { DateChoice } from '@/shared/ui/date-choice';
+import { ErrorText, Field } from '@/shared/ui/form-field';
 
 import type { OpenWalletError } from '../application/open-wallet';
 import { WALLET_NAME_MAX_LENGTH, WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
@@ -162,15 +160,11 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
             control={control}
             name="openingBalance"
             render={({ field }) => (
-              <Input
-                aria-label={amountName}
-                placeholder="0"
-                keyboardType={currency.decimals === 0 ? 'number-pad' : 'decimal-pad'}
+              <AmountInput
+                label={amountName}
+                currency={currency}
                 value={field.value}
-                onChangeText={(text) => {
-                  const typed = text.replace(',', '.');
-                  if (isAmountInput(typed, currency.decimals)) field.onChange(typed);
-                }}
+                onChangeText={field.onChange}
                 onBlur={field.onBlur}
               />
             )}
@@ -183,6 +177,7 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
             name="openingDate"
             render={({ field }) => (
               <DateChoice
+                label="Opening date"
                 value={TransactionDateSchema.parse(field.value)}
                 onChange={field.onChange}
               />
@@ -196,95 +191,5 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
         </Button>
       </YStack>
     </ScrollView>
-  );
-}
-
-type FieldProps = { label: string; error?: string; children: ReactNode };
-
-function Field({ label, error, children }: FieldProps) {
-  return (
-    <YStack gap={8}>
-      <Text fontSize={14} color="color-8">
-        {label}
-      </Text>
-      {children}
-      {error && <ErrorText message={error} />}
-    </YStack>
-  );
-}
-
-function ErrorText({ message }: { message?: string }) {
-  return (
-    <Text role="alert" fontSize={14} color="red-600">
-      {message}
-    </Text>
-  );
-}
-
-type ChoiceProps<T> = {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-};
-
-/** A row of radio buttons, of which the one holding `value` is checked. */
-function Choice<T extends string | boolean>({ options, value, onChange }: ChoiceProps<T>) {
-  return (
-    <XStack role="radiogroup" flexWrap="wrap" gap={8}>
-      {options.map((option) => {
-        const checked = option.value === value;
-        return (
-          <Pressable
-            key={String(option.value)}
-            accessibilityRole="radio"
-            accessibilityLabel={option.label}
-            accessibilityState={{ checked }}
-            onPress={() => onChange(option.value)}>
-            <Text
-              px={14}
-              py={10}
-              rounded={20}
-              borderWidth={1}
-              borderColor={checked ? 'color' : 'border-color'}
-              bg={checked ? 'color-2' : 'background'}
-              fontWeight={checked ? '700' : '400'}
-              color="color">
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </XStack>
-  );
-}
-
-type DateChoiceProps = { value: TransactionDate; onChange: (value: TransactionDate) => void };
-
-/** A button showing the date, which opens a calendar that goes no later than today. */
-function DateChoice({ value, onChange }: DateChoiceProps) {
-  // The instant the calendar was opened, or null while it is closed.
-  const [openedAt, setOpenedAt] = useState<Date | null>(null);
-  const close = () => setOpenedAt(null);
-  const shown = formatTransactionDate(value);
-
-  return (
-    <>
-      <Button accessible aria-label={`Opening date, ${shown}`} onPress={() => setOpenedAt(new Date())}>
-        {shown}
-      </Button>
-      {openedAt && (
-        <NativeDatePicker
-          mode="date"
-          presentation="dialog"
-          value={toLocalMidnight(value)}
-          maximumDate={openedAt}
-          onValueChange={(_, picked: Date) => {
-            close();
-            onChange(toTransactionDate(picked));
-          }}
-          onDismiss={close}
-        />
-      )}
-    </>
   );
 }
