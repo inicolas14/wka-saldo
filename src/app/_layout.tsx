@@ -29,6 +29,8 @@ function RootStack() {
         <Stack.Screen name="transfer" options={{ title: 'Transfer money' }} />
         <Stack.Screen name="wallet/[id]" options={{ title: 'Wallet' }} />
         <Stack.Screen name="archived-wallets" options={{ title: 'Archived Wallets' }} />
+        <Stack.Screen name="add-budget-period" options={{ title: 'Create a Budget Period' }} />
+        <Stack.Screen name="budget-period/[id]" options={{ title: 'Budget Period' }} />
       </Stack.Protected>
       <Stack.Protected guard={!hasCurrency}>
         <Stack.Screen name="choose-currency" options={{ headerShown: false }} />
