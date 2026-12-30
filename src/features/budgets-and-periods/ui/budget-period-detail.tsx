@@ -3,6 +3,7 @@ import { ScrollView } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
 
 import { formatTransactionDate } from '@/shared/lib/local-date';
+import type { Result } from '@/shared/lib/result';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { ErrorText } from '@/shared/ui/form-field';
 
@@ -21,12 +22,12 @@ const ERROR_MESSAGES: Record<ChangeError, string> = {
   PeriodClosed: 'This Budget Period is closed.',
 };
 
-type Changed = { ok: true } | { ok: false; error: ChangeError };
+type ChangeResult = Result<unknown, ChangeError>;
 
 type BudgetPeriodDetailProps = {
   period: OpenedBudgetPeriod;
-  onChangeSplit: (choice: SplitChoice) => Changed;
-  onChangeUseSplitNextMonth: (useSplitNextMonth: boolean) => Changed;
+  onChangeSplit: (choice: SplitChoice) => ChangeResult;
+  onChangeUseSplitNextMonth: (useSplitNextMonth: boolean) => ChangeResult;
 };
 
 /**
@@ -40,7 +41,7 @@ export function BudgetPeriodDetail({
   onChangeUseSplitNextMonth,
 }: BudgetPeriodDetailProps) {
   const [error, setError] = useState<ChangeError | null>(null);
-  const report = (result: Changed) => setError(result.ok ? null : result.error);
+  const report = (result: ChangeResult) => setError(result.ok ? null : result.error);
 
   return (
     <ScrollView>
@@ -67,7 +68,7 @@ export function BudgetPeriodDetail({
           </>
         ) : (
           <YStack gap={12}>
-            <SplitControls period={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            <SplitControls choice={period} onChange={(choice) => report(onChangeSplit(choice))} />
             <Checkbox
               label={USE_SPLIT_NEXT_MONTH_LABEL}
               checked={period.useSplitNextMonth}
@@ -84,29 +85,30 @@ export function BudgetPeriodDetail({
 
 /**
  * The period's split and, for every few days, its block length. Choosing a split calls
- * `onChange` at once, except every few days, which calls it when a length is chosen.
+ * `onChange` at once, except every few days, which shows a hint and calls it when a length is
+ * chosen.
  */
 function SplitControls({
-  period,
+  choice,
   onChange,
 }: {
-  period: SplitChoice;
+  choice: SplitChoice;
   onChange: (choice: SplitChoice) => void;
 }) {
   // Every few days has been chosen and is waiting for its length.
   const [choosingLength, setChoosingLength] = useState(false);
-  const split = choosingLength ? 'EveryFewDays' : period.split;
+  const split = choosingLength ? 'EveryFewDays' : choice.split;
 
   const chooseSplit = (next: Split) => {
-    setChoosingLength(next === 'EveryFewDays' && period.split !== 'EveryFewDays');
-    if (next !== 'EveryFewDays' && next !== period.split) {
+    setChoosingLength(next === 'EveryFewDays' && choice.split !== 'EveryFewDays');
+    if (next !== 'EveryFewDays' && next !== choice.split) {
       onChange({ split: next, splitLength: null });
     }
   };
 
   const chooseLength = (splitLength: number) => {
     setChoosingLength(false);
-    if (period.split !== 'EveryFewDays' || splitLength !== period.splitLength) {
+    if (choice.split !== 'EveryFewDays' || splitLength !== choice.splitLength) {
       onChange({ split: 'EveryFewDays', splitLength });
     }
   };
@@ -115,7 +117,12 @@ function SplitControls({
     <>
       <SplitField label="Split" value={split} onChange={chooseSplit} />
       {split === 'EveryFewDays' && (
-        <SplitLengthField value={period.splitLength} onChange={chooseLength} />
+        <SplitLengthField value={choice.splitLength} onChange={chooseLength} />
+      )}
+      {choosingLength && (
+        <Text accessibilityLiveRegion="polite" fontSize={14} color="color-8">
+          Choose a length to apply it.
+        </Text>
       )}
     </>
   );

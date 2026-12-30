@@ -2,11 +2,11 @@ import { act, fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 
-import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
 import { openDatabase } from '@/shared/infrastructure/db/client';
 
+import { closePeriods } from './close-periods';
 import { createTestDatabase } from './database';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -162,15 +162,19 @@ test('the user changes the split of a period and sees the new Sub-Periods', asyn
     'Tue Dec 29 2026 to Thu Dec 31 2026',
   ]);
 
+  expect(screen.queryByText('Choose a length to apply it.')).not.toBeOnTheScreen();
+
   await fireEvent.press(radio('Every few days'));
 
   // Nothing is replaced until a length is chosen.
+  expect(screen.getByText('Choose a length to apply it.')).toBeOnTheScreen();
   expect(radio('Every few days')).toBeChecked();
   expect(radio('10 days')).not.toBeChecked();
   expect(listedSubPeriods()).toHaveLength(5);
 
   await fireEvent.press(radio('15 days'));
 
+  expect(screen.queryByText('Choose a length to apply it.')).not.toBeOnTheScreen();
   expect(listedSubPeriods()).toEqual([
     'Tue Dec 01 2026 to Tue Dec 15 2026, today',
     'Wed Dec 16 2026 to Wed Dec 30 2026',
@@ -240,10 +244,7 @@ test('a closed period shows its split and tick without controls', async () => {
   await openBudgetTab();
   await press('Create your first Budget Period');
   await press('Save');
-  database
-    .update(budgetPeriod)
-    .set({ isClosed: true, closedDate: '2027-01-04T00:00:00.000Z' })
-    .run();
+  closePeriods(database);
 
   await press(/December 2026/);
 
