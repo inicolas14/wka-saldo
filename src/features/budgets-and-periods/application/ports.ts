@@ -19,10 +19,12 @@ export interface BudgetPeriodRepository {
   monthExists(month: CalendarMonth): boolean;
   /** The period of the latest month before this one, or null when there is none. */
   latestBefore(month: CalendarMonth): BudgetPeriod | null;
-  /** Every period, the latest month first. */
+  /** Every period, open ones before closed ones, each group with the latest month first. */
   list(): BudgetPeriod[];
   updateSplit(id: BudgetPeriodId, choice: SplitChoice): void;
   updateUseSplitNextMonth(id: BudgetPeriodId, useSplitNextMonth: boolean): void;
+  /** Marks the period closed at this UTC timestamp. */
+  close(id: BudgetPeriodId, closedDate: string): void;
 }
 
 export interface SubPeriodRepository {

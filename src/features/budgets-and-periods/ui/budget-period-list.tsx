@@ -6,6 +6,7 @@ import type { BudgetPeriodId } from '@/shared/domain/ids';
 import type { ListedBudgetPeriod } from '../application/list-budget-periods';
 import type { CreatableMonth } from '../domain/budget-period.rules';
 import { formatMonth, monthKey } from './month';
+import { formatPeriodLabel } from './period-label';
 
 const CREATE_LABELS: Record<CreatableMonth['when'], string> = {
   Current: 'Create this month',
@@ -44,11 +45,9 @@ export function BudgetPeriodList({ periods, creatable, onOpen, onCreate }: Budge
               <Text testID="budget-period-month" flex={1} fontSize={16} color="color">
                 {formatMonth(period)}
               </Text>
-              {period.label && (
-                <Text fontSize={14} color="color-8">
-                  {period.label}
-                </Text>
-              )}
+              <Text fontSize={14} color="color-8">
+                {formatPeriodLabel(period.label)}
+              </Text>
             </XStack>
           </Pressable>
         ))}

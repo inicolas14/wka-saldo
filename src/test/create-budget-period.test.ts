@@ -106,7 +106,7 @@ test.each([
   ['the last day before its month', new Date(2026, 11, 31, 23, 59), 'Upcoming'],
   ['its first day', new Date(2027, 0, 1, 0, 0), 'Current'],
   ['its last day', new Date(2027, 0, 31, 23, 59), 'Current'],
-  ['the day after it ends', new Date(2027, 1, 1, 0, 0), null],
+  ['the day after it ends', new Date(2027, 1, 1, 0, 0), { lateEntriesUntil: '2027-02-03' }],
 ])('a January period is labeled by the date on %s', async (_, now, label) => {
   const { create, listed } = await setUp();
   create(1, 2027);
@@ -136,6 +136,8 @@ test.each([
     splitLength: null,
     useSplitNextMonth: false,
     isClosed: false,
+    canClose: false,
+    closedOn: null,
     subPeriods: [],
   });
 });

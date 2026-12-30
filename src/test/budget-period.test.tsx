@@ -1,6 +1,7 @@
 import { act, fireEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { Alert, type AlertButton } from 'react-native';
 
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
@@ -253,4 +254,59 @@ test('a closed period shows its split and tick without controls', async () => {
   expect(screen.getByText('No')).toBeOnTheScreen();
   expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
   expect(screen.queryByRole('checkbox')).not.toBeOnTheScreen();
+});
+
+/** Presses the button with this text on the confirmation last shown. */
+const answer = (alert: jest.SpyInstance, text: string) => {
+  const [, , buttons] = alert.mock.calls.at(-1)!;
+  const button = (buttons as AlertButton[]).find((candidate) => candidate.text === text)!;
+  return act(() => button.onPress?.());
+};
+
+test('the user closes a period during its Late-Entry Days after confirming', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await press('Save');
+  await press(/December 2026/);
+
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeOnTheScreen();
+
+  await act(() => router.back());
+  jest.setSystemTime(new Date(2027, 0, 2, 12));
+  await press(/December 2026/);
+
+  expect(screen.getByText('Late entries until Jan 3')).toBeOnTheScreen();
+
+  await press('Close');
+
+  expect(alert).toHaveBeenLastCalledWith(
+    'Close December 2026?',
+    "You won't be able to add spending to it again.",
+    expect.any(Array),
+    { cancelable: true },
+  );
+
+  await answer(alert, 'Cancel');
+
+  expect(screen.getByText('Late entries until Jan 3')).toBeOnTheScreen();
+  expect(radio('Whole month')).toBeChecked();
+
+  await press('Close');
+  await answer(alert, 'Close');
+
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+  expect(screen.getByText('Closed on')).toBeOnTheScreen();
+  expect(screen.getByText('Sat Jan 02 2027')).toBeOnTheScreen();
+  expect(screen.getByText('Tue Dec 01 2026')).toBeOnTheScreen();
+  expect(screen.getByText('Thu Dec 31 2026')).toBeOnTheScreen();
+  expect(screen.getByText('Whole month')).toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('checkbox')).not.toBeOnTheScreen();
+
+  await act(() => router.back());
+
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+  alert.mockRestore();
 });

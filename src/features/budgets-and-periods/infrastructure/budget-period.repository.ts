@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, or } from 'drizzle-orm';
 
 import type { Database } from '@/shared/infrastructure/db/database';
 
@@ -34,13 +34,20 @@ export function createBudgetPeriodRepository(database: Database): BudgetPeriodRe
       database
         .select()
         .from(budgetPeriod)
-        .orderBy(desc(budgetPeriod.year), desc(budgetPeriod.month))
+        .orderBy(asc(budgetPeriod.isClosed), desc(budgetPeriod.year), desc(budgetPeriod.month))
         .all(),
     updateSplit: (id, { split, splitLength }) => {
       database.update(budgetPeriod).set({ split, splitLength }).where(eq(budgetPeriod.id, id)).run();
     },
     updateUseSplitNextMonth: (id, useSplitNextMonth) => {
       database.update(budgetPeriod).set({ useSplitNextMonth }).where(eq(budgetPeriod.id, id)).run();
+    },
+    close: (id, closedDate) => {
+      database
+        .update(budgetPeriod)
+        .set({ isClosed: true, closedDate })
+        .where(eq(budgetPeriod.id, id))
+        .run();
     },
   };
 }

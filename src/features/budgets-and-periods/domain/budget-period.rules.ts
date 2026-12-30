@@ -4,13 +4,21 @@ import { toLocalMidnight, toTransactionDate } from '@/shared/lib/local-date';
 import {
   SPLIT_LENGTH_MAX,
   SPLIT_LENGTH_MIN,
+  type BudgetPeriod,
   type CalendarMonth,
   type PeriodDates,
   type SplitChoice,
   type SplitSettings,
 } from './budget-period.schema';
 
-export type PeriodLabel = 'Upcoming' | 'Current';
+/** How many days after its last day a period still takes late entries. */
+const LATE_ENTRY_DAYS = 3;
+
+export type PeriodLabel =
+  | 'Closed'
+  | 'Upcoming'
+  | 'Current'
+  | { lateEntriesUntil: TransactionDate };
 
 export type CreatableMonth = CalendarMonth & { when: 'Current' | 'Next' };
 
@@ -103,14 +111,32 @@ export function containsDate({ startDate, endDate }: PeriodDates, date: Transact
   return startDate <= date && date <= endDate;
 }
 
+/** The last of the Late-Entry Days that follow the period's last day. */
+export function lastLateEntryDay({ endDate }: PeriodDates): TransactionDate {
+  const date = toLocalMidnight(endDate);
+  date.setDate(date.getDate() + LATE_ENTRY_DAYS);
+  return toTransactionDate(date);
+}
+
+/** Why a period can't be closed by hand on `today`, or null when it is one of its Late-Entry Days. */
+export function closingRefusal(
+  period: PeriodDates,
+  today: TransactionDate,
+): 'PeriodNotEnded' | 'LateEntryDaysOver' | null {
+  if (today <= period.endDate) return 'PeriodNotEnded';
+  return today <= lastLateEntryDay(period) ? null : 'LateEntryDaysOver';
+}
+
 /**
- * `Upcoming` before the period's first day, `Current` from then to its last, and null once it
- * has ended.
+ * `Closed` once the period is closed. While open: `Upcoming` before its first day, `Current`
+ * from then to its last, and after that its last Late-Entry Day.
  */
 export function periodLabel(
-  { startDate, endDate }: PeriodDates,
+  period: PeriodDates & Pick<BudgetPeriod, 'isClosed'>,
   today: TransactionDate,
-): PeriodLabel | null {
-  if (today < startDate) return 'Upcoming';
-  return today <= endDate ? 'Current' : null;
+): PeriodLabel {
+  if (period.isClosed) return 'Closed';
+  if (today < period.startDate) return 'Upcoming';
+  if (today <= period.endDate) return 'Current';
+  return { lateEntriesUntil: lastLateEntryDay(period) };
 }

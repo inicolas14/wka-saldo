@@ -8,10 +8,13 @@ import type { Repositories } from './ports';
 
 export type ListedBudgetPeriod = CalendarMonth & {
   id: BudgetPeriodId;
-  label: PeriodLabel | null;
+  label: PeriodLabel;
 };
 
-/** Every Budget Period, the latest month first, labeled by its dates as of `now`. */
+/**
+ * Every Budget Period, open ones before closed ones and each group with the latest month first,
+ * labeled as of `now`.
+ */
 export function listBudgetPeriods(
   { budgetPeriods }: Repositories,
   now: Date = new Date(),
@@ -20,7 +23,7 @@ export function listBudgetPeriods(
   return budgetPeriods.list().map((period) => toListed(period, today));
 }
 
-/** The period's id and month, labeled by its dates as of `today`. */
+/** The period's id and month, labeled as of `today`. */
 export function toListed(period: BudgetPeriod, today: TransactionDate): ListedBudgetPeriod {
   const { id, month, year } = period;
   return { id, month, year, label: periodLabel(period, today) };

@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
-import { Text, XStack, YStack } from 'tamagui';
+import { Alert, ScrollView } from 'react-native';
+import { Button, Text, XStack, YStack } from 'tamagui';
 
 import { formatTransactionDate } from '@/shared/lib/local-date';
 import type { Result } from '@/shared/lib/result';
@@ -8,18 +8,22 @@ import { Checkbox } from '@/shared/ui/checkbox';
 import { ErrorText } from '@/shared/ui/form-field';
 
 import type { ChangeSplitError } from '../application/change-split';
+import type { CloseBudgetPeriodError } from '../application/close-budget-period';
 import type { OpenedBudgetPeriod, OpenedSubPeriod } from '../application/get-budget-period';
 import type { SetUseSplitNextMonthError } from '../application/set-use-split-next-month';
 import type { Split, SplitChoice } from '../domain/budget-period.schema';
 import { formatMonth } from './month';
+import { formatPeriodLabel } from './period-label';
 import { formatSplit } from './split';
 import { SplitField, SplitLengthField, USE_SPLIT_NEXT_MONTH_LABEL } from './split-fields';
 
-type ChangeError = ChangeSplitError | SetUseSplitNextMonthError;
+type ChangeError = ChangeSplitError | SetUseSplitNextMonthError | CloseBudgetPeriodError;
 
 const ERROR_MESSAGES: Record<ChangeError, string> = {
   InvalidSplitLength: 'That block length is not allowed.',
   PeriodClosed: 'This Budget Period is closed.',
+  PeriodNotEnded: "This month hasn't ended yet.",
+  LateEntryDaysOver: 'The Late-Entry Days are over.',
 };
 
 type ChangeResult = Result<unknown, ChangeError>;
@@ -28,20 +32,33 @@ type BudgetPeriodDetailProps = {
   period: OpenedBudgetPeriod;
   onChangeSplit: (choice: SplitChoice) => ChangeResult;
   onChangeUseSplitNextMonth: (useSplitNextMonth: boolean) => ChangeResult;
+  onClose: () => ChangeResult;
 };
 
 /**
- * A Budget Period's month, label, first and last day, split, "Use this split next month" box and
- * Sub-Periods. The split and the box can be changed while the period is open; a refusal returned
- * by either callback is shown.
+ * A Budget Period's month, label, first and last day, closing date once closed, split, "Use this
+ * split next month" box and Sub-Periods. The split and the box can be changed while the period is
+ * open. A Close button shows when the period can be closed, and asks for confirmation before
+ * calling `onClose`. A refusal returned by any callback is shown.
  */
 export function BudgetPeriodDetail({
   period,
   onChangeSplit,
   onChangeUseSplitNextMonth,
+  onClose,
 }: BudgetPeriodDetailProps) {
   const [error, setError] = useState<ChangeError | null>(null);
   const report = (result: ChangeResult) => setError(result.ok ? null : result.error);
+  const confirmClose = () =>
+    Alert.alert(
+      `Close ${formatMonth(period)}?`,
+      "You won't be able to add spending to it again.",
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Close', onPress: () => report(onClose()) },
+      ],
+      { cancelable: true },
+    );
 
   return (
     <ScrollView>
@@ -50,14 +67,15 @@ export function BudgetPeriodDetail({
           <Text role="heading" fontSize={22} fontWeight="700" color="color">
             {formatMonth(period)}
           </Text>
-          {period.label && (
-            <Text fontSize={14} color="color-8">
-              {period.label}
-            </Text>
-          )}
+          <Text fontSize={14} color="color-8">
+            {formatPeriodLabel(period.label)}
+          </Text>
         </YStack>
         <DetailRow label="Starts" value={formatTransactionDate(period.startDate)} />
         <DetailRow label="Ends" value={formatTransactionDate(period.endDate)} />
+        {period.closedOn && (
+          <DetailRow label="Closed on" value={formatTransactionDate(period.closedOn)} />
+        )}
         {period.isClosed ? (
           <>
             <DetailRow label="Split" value={formatSplit(period)} />
@@ -74,6 +92,11 @@ export function BudgetPeriodDetail({
               checked={period.useSplitNextMonth}
               onChange={(value) => report(onChangeUseSplitNextMonth(value))}
             />
+            {period.canClose && (
+              <Button accessible onPress={confirmClose}>
+                Close
+              </Button>
+            )}
             {error && <ErrorText message={ERROR_MESSAGES[error]} />}
           </YStack>
         )}

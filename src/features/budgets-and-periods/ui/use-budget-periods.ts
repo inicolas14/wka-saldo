@@ -3,6 +3,7 @@ import { BudgetPeriodIdSchema, type BudgetPeriodId } from '@/shared/domain/ids';
 import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
 import { changeSplit } from '../application/change-split';
+import { closeBudgetPeriod } from '../application/close-budget-period';
 import { createBudgetPeriod } from '../application/create-budget-period';
 import { getBudgetPeriod, type OpenedBudgetPeriod } from '../application/get-budget-period';
 import { getStartingSplit } from '../application/get-starting-split';
@@ -69,4 +70,11 @@ export function useSetUseSplitNextMonth() {
 
   return (id: BudgetPeriodId, useSplitNextMonth: boolean) =>
     notifyIfSaved(setUseSplitNextMonth(createUnitOfWork(database), id, useSplitNextMonth));
+}
+
+/** Returns a function that closes a period by hand and reloads the screens showing it. */
+export function useCloseBudgetPeriod() {
+  const database = useDatabase();
+
+  return (id: BudgetPeriodId) => notifyIfSaved(closeBudgetPeriod(createUnitOfWork(database), id));
 }
