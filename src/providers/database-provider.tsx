@@ -13,17 +13,24 @@ type State =
 
 const DatabaseContext = createContext<Database | null>(null);
 
+type DatabaseProviderProps = {
+  /** Called with the migrated database before the children first render. */
+  onReady?: (database: Database) => void;
+  children: ReactNode;
+};
+
 /**
  * Opens and migrates the database, then renders its children with access to it.
- * Renders nothing while preparing, and an error screen with a retry when preparing fails.
+ * Renders nothing while preparing, and an error screen with a retry when preparing or `onReady`
+ * fails.
  */
-export function DatabaseProvider({ children }: { children: ReactNode }) {
+export function DatabaseProvider({ onReady, children }: DatabaseProviderProps) {
   const [state, setState] = useState<State>({ status: 'preparing' });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let isLatest = true;
-    prepareDatabase().then(
+    prepareDatabase(onReady).then(
       (database) => {
         if (isLatest) setState({ status: 'ready', database });
       },
@@ -35,7 +42,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
     return () => {
       isLatest = false;
     };
-  }, [attempt]);
+  }, [attempt, onReady]);
 
   if (state.status === 'preparing') return null;
 
@@ -64,8 +71,9 @@ export function useDatabase(): Database {
   return database;
 }
 
-async function prepareDatabase() {
+async function prepareDatabase(onReady: DatabaseProviderProps['onReady']) {
   const database = openDatabase();
   await migrateDatabase(database);
+  onReady?.(database);
   return database;
 }
