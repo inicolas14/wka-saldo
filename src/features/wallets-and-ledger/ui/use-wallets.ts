@@ -1,6 +1,8 @@
 import { useDatabase } from '@/providers/database-provider';
+import { WalletIdSchema } from '@/shared/domain/ids';
 import { notifySaved, useSavedData } from '@/shared/ui/saved-data';
 
+import { getWallet, type WalletWithEntries } from '../application/get-wallet';
 import { listWallets, type WalletGroup } from '../application/list-wallets';
 import { openWallet } from '../application/open-wallet';
 import type { CreateWallet } from '../domain/wallet.schema';
@@ -10,6 +12,15 @@ import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-
 export function useWalletGroups(): WalletGroup[] {
   const database = useDatabase();
   return useSavedData(() => listWallets(createRepositories(database)));
+}
+
+/** The Wallet with this id and its entries, or null when there is none. Updates after every save. */
+export function useWallet(id: number): WalletWithEntries | null {
+  const database = useDatabase();
+  return useSavedData(() => {
+    const walletId = WalletIdSchema.safeParse(id);
+    return walletId.success ? getWallet(createRepositories(database), walletId.data) : null;
+  });
 }
 
 /** Whether there is any Wallet, active or archived. Updates after every save. */

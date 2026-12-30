@@ -10,7 +10,11 @@ import type { Currency } from '@/shared/domain/currency';
 import { isAmountInput, negateMoney, parseMoney } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
 import { TransactionDateSchema, type TransactionDate } from '@/shared/domain/transaction-date';
-import { toLocalMidnight, toTransactionDate } from '@/shared/lib/local-date';
+import {
+  formatTransactionDate,
+  toLocalMidnight,
+  toTransactionDate,
+} from '@/shared/lib/local-date';
 
 import type { OpenWalletError } from '../application/open-wallet';
 import { WALLET_NAME_MAX_LENGTH, WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
@@ -261,7 +265,7 @@ function DateChoice({ value, onChange }: DateChoiceProps) {
   // The instant the calendar was opened, or null while it is closed.
   const [openedAt, setOpenedAt] = useState<Date | null>(null);
   const close = () => setOpenedAt(null);
-  const shown = toLocalMidnight(value).toDateString();
+  const shown = formatTransactionDate(value);
 
   return (
     <>

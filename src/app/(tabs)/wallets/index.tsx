@@ -21,5 +21,12 @@ export default function WalletsScreen() {
     );
   }
 
-  return <WalletList groups={groups} currency={currency} onAdd={addWallet} />;
+  return (
+    <WalletList
+      groups={groups}
+      currency={currency}
+      onOpen={(id) => router.push({ pathname: '/wallet/[id]', params: { id } })}
+      onAdd={addWallet}
+    />
+  );
 }
