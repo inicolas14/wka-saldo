@@ -2,14 +2,9 @@ import type { BudgetPeriodId } from '@/shared/domain/ids';
 import { toTransactionDate } from '@/shared/lib/local-date';
 import { err, ok, type Result } from '@/shared/lib/result';
 
-import {
-  creatableMonths,
-  isSameMonth,
-  isValidSplitLength,
-  monthDates,
-  subPeriodDates,
-} from '../domain/budget-period.rules';
+import { creatableMonths, isSameMonth, isValidSplitLength } from '../domain/budget-period.rules';
 import type { CreateBudgetPeriod } from '../domain/budget-period.schema';
+import { addPeriod } from './add-period';
 import type { UnitOfWork } from './ports';
 
 export type CreateBudgetPeriodError = 'MonthNotAllowed' | 'MonthExists' | 'InvalidSplitLength';
@@ -20,28 +15,18 @@ export type CreateBudgetPeriodError = 'MonthNotAllowed' | 'MonthExists' | 'Inval
  */
 export function createBudgetPeriod(
   unitOfWork: UnitOfWork,
-  { month, year, split, splitLength, useSplitNextMonth }: CreateBudgetPeriod,
+  input: CreateBudgetPeriod,
   now: Date = new Date(),
 ): Result<BudgetPeriodId, CreateBudgetPeriodError> {
+  const { month, year, split, splitLength } = input;
   const allowed = creatableMonths(toTransactionDate(now));
   if (!allowed.some((candidate) => isSameMonth(candidate, { month, year }))) {
     return err('MonthNotAllowed');
   }
   if (!isValidSplitLength({ split, splitLength })) return err('InvalidSplitLength');
 
-  return unitOfWork.run<BudgetPeriodId, CreateBudgetPeriodError>(
-    ({ budgetPeriods, subPeriods }) => {
-      if (budgetPeriods.monthExists({ month, year })) return err('MonthExists');
-      const id = budgetPeriods.insert({
-        month,
-        year,
-        split,
-        splitLength,
-        useSplitNextMonth,
-        ...monthDates({ month, year }),
-      });
-      subPeriods.insert(id, subPeriodDates({ month, year }, { split, splitLength }));
-      return ok(id);
-    },
-  );
+  return unitOfWork.run<BudgetPeriodId, CreateBudgetPeriodError>((repositories) => {
+    if (repositories.budgetPeriods.monthExists({ month, year })) return err('MonthExists');
+    return ok(addPeriod(repositories, input));
+  });
 }
