@@ -1,0 +1,20 @@
+CREATE TABLE `transfer` (
+	`id` integer PRIMARY KEY NOT NULL,
+	`from_wallet_id` integer NOT NULL,
+	`to_wallet_id` integer NOT NULL,
+	`amount` integer NOT NULL,
+	`fee` integer NOT NULL,
+	`transaction_date` text NOT NULL,
+	`remarks` text,
+	`is_voided` integer DEFAULT false NOT NULL,
+	`voided_date` text,
+	`void_reason` text,
+	`revision_of_id` integer,
+	FOREIGN KEY (`from_wallet_id`) REFERENCES `wallet`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`to_wallet_id`) REFERENCES `wallet`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`revision_of_id`) REFERENCES `transfer`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "transfer_amount_positive" CHECK("transfer"."amount" > 0),
+	CONSTRAINT "transfer_fee_not_negative" CHECK("transfer"."fee" >= 0),
+	CONSTRAINT "transfer_wallets_differ" CHECK("transfer"."from_wallet_id" <> "transfer"."to_wallet_id"),
+	CONSTRAINT "transfer_is_voided_boolean" CHECK("transfer"."is_voided" in (0, 1))
+);

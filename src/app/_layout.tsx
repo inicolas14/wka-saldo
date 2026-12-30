@@ -1,18 +1,38 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack } from 'expo-router';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
+import { DatabaseProvider } from '@/providers/database-provider';
+import { ThemeProvider } from '@/providers/theme-provider';
 
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+    <ThemeProvider>
+      <DatabaseProvider>
+        <RootStack />
+      </DatabaseProvider>
     </ThemeProvider>
+  );
+}
+
+/** Only the currency screen is reachable until a currency is chosen; then the rest of the app is. */
+function RootStack() {
+  const hasCurrency = useCurrency() !== null;
+
+  return (
+    <Stack>
+      <Stack.Protected guard={hasCurrency}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+        <Stack.Screen name="currency" options={{ title: 'Currency' }} />
+        <Stack.Screen name="add-wallet" options={{ title: 'Add a Wallet' }} />
+        <Stack.Screen name="transfer" options={{ title: 'Transfer money' }} />
+        <Stack.Screen name="wallet/[id]" options={{ title: 'Wallet' }} />
+        <Stack.Screen name="archived-wallets" options={{ title: 'Archived Wallets' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!hasCurrency}>
+        <Stack.Screen name="choose-currency" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
   );
 }
