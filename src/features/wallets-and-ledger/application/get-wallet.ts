@@ -12,7 +12,7 @@ export type WalletEntry = Pick<RecordedEntry, 'id' | 'date' | 'sourceType'> & {
   counterpart: { name: string; flow: 'to' | 'from' } | null;
 };
 
-export type WalletWithEntries = Pick<Wallet, 'name' | 'walletType'> & {
+export type WalletWithEntries = Wallet & {
   balance: Money;
   /** Newest first: by date, then by id. */
   entries: WalletEntry[];
@@ -23,10 +23,9 @@ export function getWallet({ wallets, ledger }: Repositories, id: WalletId): Wall
   const wallet = wallets.get(id);
   if (!wallet) return null;
 
-  const { name, walletType } = wallet;
+  const { walletType } = wallet;
   return {
-    name,
-    walletType,
+    ...wallet,
     balance: walletBalance(walletType, ledger.totalsFor(id)),
     entries: ledger
       .entriesFor(id)

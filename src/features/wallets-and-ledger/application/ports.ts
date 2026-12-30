@@ -12,10 +12,13 @@ export type NewWallet = Pick<Wallet, 'name' | 'walletType'>;
 export interface WalletRepository {
   /** Saves a new active Wallet. Throws when an active Wallet has the name, ignoring case. */
   insert(wallet: NewWallet): WalletId;
+  /** Saves the name and active flag of an existing Wallet. */
+  update(wallet: Wallet): void;
   get(id: WalletId): Wallet | null;
   listActive(): Wallet[];
-  /** Whether an active Wallet has this name, ignoring case. */
-  activeNameExists(name: string): boolean;
+  listArchived(): Wallet[];
+  /** Whether an active Wallet other than `exceptId` has this name, ignoring case. */
+  activeNameExists(name: string, exceptId?: WalletId): boolean;
   /** Whether there is any Wallet, active or archived. */
   anyExists(): boolean;
 }

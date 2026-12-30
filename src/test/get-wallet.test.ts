@@ -63,8 +63,10 @@ test('a Wallet is shown with its name, type, balance and Opening Balance entry',
   const walletId = open({ openingBalance: money(50000) });
 
   expect(getWallet(repositories, walletId)).toEqual({
+    id: walletId,
     name: 'Cash on Hand',
     walletType: 'Cash',
+    isActive: true,
     balance: 50000,
     entries: [
       {
