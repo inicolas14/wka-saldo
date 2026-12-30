@@ -4,12 +4,12 @@ import { changeSplit } from '@/features/budgets-and-periods/application/change-s
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import type { SplitChoice } from '@/features/budgets-and-periods/domain/budget-period.schema';
-import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import {
   createRepositories,
   createUnitOfWork,
 } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
 
+import { closePeriods } from './close-periods';
 import { createTestDatabase } from './database';
 
 /** 15 December 2026, at noon on the phone's clock. */
@@ -19,10 +19,6 @@ const WHOLE: SplitChoice = { split: 'Whole', splitLength: null };
 const WEEKLY: SplitChoice = { split: 'Weekly', splitLength: null };
 const DAILY: SplitChoice = { split: 'Daily', splitLength: null };
 const everyFewDays = (splitLength: number): SplitChoice => ({ split: 'EveryFewDays', splitLength });
-
-/** Marks every period closed, as closing one does. */
-const close = (database: Awaited<ReturnType<typeof createTestDatabase>>) =>
-  database.update(budgetPeriod).set({ isClosed: true, closedDate: '2027-01-04T00:00:00.000Z' }).run();
 
 /** A database with one December 2026 period, created with this split. */
 async function setUp(choice: SplitChoice = WHOLE) {
@@ -82,7 +78,7 @@ test.each([
 
 test('a closed period keeps its split and Sub-Periods', async () => {
   const { database, change, opened, blockDays } = await setUp(WEEKLY);
-  close(database);
+  closePeriods(database);
 
   expect(change(DAILY)).toEqual({ ok: false, error: 'PeriodClosed' });
 

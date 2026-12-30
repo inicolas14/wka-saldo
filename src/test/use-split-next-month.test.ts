@@ -1,12 +1,12 @@
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import { setUseSplitNextMonth } from '@/features/budgets-and-periods/application/set-use-split-next-month';
-import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import {
   createRepositories,
   createUnitOfWork,
 } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
 
+import { closePeriods } from './close-periods';
 import { createTestDatabase } from './database';
 
 /** 15 December 2026, at noon on the phone's clock. */
@@ -45,10 +45,7 @@ test('the tick can be set and cleared while the period is open', async () => {
 
 test('the tick of a closed period cannot be changed', async () => {
   const { database, tick, opened } = await setUp();
-  database
-    .update(budgetPeriod)
-    .set({ isClosed: true, closedDate: '2027-01-04T00:00:00.000Z' })
-    .run();
+  closePeriods(database);
 
   expect(tick(true)).toEqual({ ok: false, error: 'PeriodClosed' });
 

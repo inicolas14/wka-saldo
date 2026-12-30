@@ -50,8 +50,8 @@ type BudgetPeriodFormProps = {
 /**
  * A choice of split, then of month among those offered when the form first showed, then the "Use
  * this split next month" box, with a Save button. The split and tick start as `startingSplitFor`
- * gives them for the starting month. `onSubmit` is called with the choices; a refusal it returns is shown, and `onSaved` is
- * called otherwise.
+ * gives them for the starting month. `onSubmit` is called with the choices; a refusal it returns
+ * is shown, and `onSaved` is called otherwise.
  */
 export function BudgetPeriodForm({
   months,

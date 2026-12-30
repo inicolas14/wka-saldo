@@ -1,6 +1,7 @@
 import type { BudgetPeriodId } from '@/shared/domain/ids';
-import { err, ok, type Result } from '@/shared/lib/result';
+import type { Result } from '@/shared/lib/result';
 
+import { changeOpenPeriod } from './change-open-period';
 import type { UnitOfWork } from './ports';
 
 export type SetUseSplitNextMonthError = 'PeriodClosed';
@@ -11,12 +12,7 @@ export function setUseSplitNextMonth(
   id: BudgetPeriodId,
   useSplitNextMonth: boolean,
 ): Result<void, SetUseSplitNextMonthError> {
-  return unitOfWork.run<void, SetUseSplitNextMonthError>(({ budgetPeriods }) => {
-    const period = budgetPeriods.get(id);
-    if (!period) throw new Error(`Budget Period ${id} does not exist`);
-    if (period.isClosed) return err('PeriodClosed');
-
+  return changeOpenPeriod(unitOfWork, id, (_, { budgetPeriods }) => {
     budgetPeriods.updateUseSplitNextMonth(id, useSplitNextMonth);
-    return ok(undefined);
   });
 }
