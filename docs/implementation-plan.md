@@ -155,8 +155,7 @@ The module docs leave these undecided. Each one should be answered, and the modu
 
 **Checked on 2026-12-30:** a fresh clone installs from the lockfile and passes `lint`, `typecheck` and `test`. The app renders on web and bundles for Android and iOS.
 
-**Remaining:**
-- Run the app on an Android emulator or device.
+The app was then checked on Android in issue #4.
 
 **Definition of done:** On a fresh clone, `bun install --frozen-lockfile` succeeds, `bunx expo start` renders the app on an Android emulator or device, and `bun run lint`, `bun run typecheck` and `bun run test` all pass.
 
