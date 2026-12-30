@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { ScrollView } from 'react-native';
-import { Button, Input, YStack } from 'tamagui';
+import { Button, YStack } from 'tamagui';
 import { z } from 'zod';
 
 import type { Currency } from '@/shared/domain/currency';
@@ -15,15 +15,12 @@ import { DateChoice } from '@/shared/ui/date-choice';
 import { ErrorText, Field } from '@/shared/ui/form-field';
 
 import type { OpenWalletError } from '../application/open-wallet';
-import { WALLET_NAME_MAX_LENGTH, WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
+import { WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
+import { NAME_ERROR_MESSAGES, WalletNameField, walletNameFieldSchema } from './wallet-name-field';
 import { WALLET_TYPE_LABELS } from './wallet-type-labels';
 
 const formSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, 'Enter a name.')
-    .max(WALLET_NAME_MAX_LENGTH, `Use ${WALLET_NAME_MAX_LENGTH} characters or fewer.`),
+  name: walletNameFieldSchema,
   walletType: WalletTypeSchema,
   openingBalance: z.string(),
   /** Whether the bank owes the user. Read only for a credit card. */
@@ -53,9 +50,8 @@ type FailedField = 'name' | 'openingBalance' | 'openingDate' | 'root';
 function describeError(error: OpenWalletError): [FailedField, string] {
   switch (error) {
     case 'InvalidName':
-      return ['name', `Use a name of 1 to ${WALLET_NAME_MAX_LENGTH} characters.`];
     case 'NameTaken':
-      return ['name', 'An active Wallet already has this name.'];
+      return ['name', NAME_ERROR_MESSAGES[error]];
     case 'NegativeBalance':
       return ['openingBalance', "The Opening Balance can't be negative."];
     case 'AmountTooLarge':
@@ -118,20 +114,18 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
   return (
     <ScrollView keyboardShouldPersistTaps="handled">
       <YStack gap={20} p={16}>
-        <Field label="Name" error={errors.name?.message}>
-          <Controller
-            control={control}
-            name="name"
-            render={({ field }) => (
-              <Input
-                aria-label="Name"
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-              />
-            )}
-          />
-        </Field>
+        <Controller
+          control={control}
+          name="name"
+          render={({ field }) => (
+            <WalletNameField
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              error={errors.name?.message}
+            />
+          )}
+        />
 
         <Field label="Type">
           <Controller
