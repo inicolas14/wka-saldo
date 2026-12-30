@@ -1,197 +1,286 @@
 # Implementation Plan
 
-> This is a **phased build roadmap** for Saldo, sequenced by data dependency: each phase only relies on entities and logic built in an earlier phase. The project is currently docs-only (no scaffolding exists yet), so Phase 0 starts from an empty repo.
+> This is a **phased build roadmap** for Saldo, sequenced by data dependency: each phase only relies on entities and logic built in an earlier phase. Where a phase needs something from a later one, the text says so and describes the interim behavior.
 >
-> This roadmap sets *what to build in what order* and *why*. When a phase starts, generate a detailed task-by-task TDD plan for it (see `superpowers:writing-plans`) rather than expanding everything here up front — tech decisions inside a phase (exact component boundaries, test cases) are easier to get right once the previous phase's code actually exists to build against.
+> This roadmap sets *what to build in what order* and *why*. Expand one phase at a time rather than everything up front (see [Working a Phase](#working-a-phase)) — tech decisions inside a phase (exact component boundaries, test cases) are easier to get right once the previous phase's code actually exists to build against.
 
-**Goal:** Ship Saldo, an offline-first React Native budget tracking app, by building the data layer and domain logic first, then layering transaction capture, the budgeting engine, notifications, and finally the read-only surfaces (Dashboard, Reports) that depend on everything beneath them.
+**Goal:** Ship Saldo, an offline-first React Native budget tracking app, by building wallets and the ledger first, then transaction capture, corrections, the budgeting engine, notifications, and finally the read-only surfaces (Dashboard, Reports) that depend on everything beneath them.
 
-**Architecture:** Local-only mobile app. `expo-sqlite` + Drizzle ORM is the single source of truth; Zustand holds derived/UI state; `expo-router` drives navigation; all business logic (variance calculation, loan amortization, notification triggers) lives in plain TypeScript modules independent of UI so it can be unit tested with `jest` without rendering a screen.
+**Architecture:** Local-only mobile app. `expo-sqlite` + Drizzle ORM is the single source of truth; Zustand holds derived/UI state; `expo-router` drives navigation; all business logic (ledger postings, variance calculation, loan amortization, notification triggers) lives in plain TypeScript modules independent of UI so it can be unit tested with `jest` without rendering a screen.
 
 **Tech Stack:** React Native (Expo), TypeScript, `expo-sqlite`, Drizzle ORM, `expo-router`, Zustand, `tamagui`, `react-hook-form` + `zod`, `@shopify/react-native-skia`, `expo-notifications`, `jest`.
 
+## Status
+
+As of 2026-12-30. Code lives on the `dev` branch; `main` holds the documentation.
+
+| Phase | Scope | Status |
+| ----- | ----- | ------ |
+| 0 | Repo & Tooling Bootstrap | In progress |
+| 1 | Wallets & Ledger | In progress — ID, money and result primitives, zod schemas, wallet rules and repository ports only; no tables, and the app still shows the Expo starter screens |
+| 2 | Budget Periods & Sub-Periods | Not started |
+| 3 | Outbound Transactions (incl. Loans) | Not started |
+| 4 | Inbound Transactions | Not started |
+| 5 | Transaction Corrections | Not started |
+| 6 | Allocations, Variance Snapshot, Carry-Over Pool | Not started |
+| 7 | Notifications | Not started |
+| 8 | Dashboard | Not started |
+| 9 | Reports & JSON Export | Not started |
+| 10 | Hardening & Release Prep | Not started |
+
+**First usable version:** the end of Phase 6, when a user can open wallets, record and correct transactions, budget them, and close a month.
+
+## Working a Phase
+
+Phase 0 is tooling and can be implemented directly. Every later phase is one feature slice, worked one at a time:
+
+1. `/grill-with-docs` on what the module doc leaves open, including the phase's [Open Spec Questions](#open-spec-questions).
+2. `/to-spec` to publish the phase's spec. That issue is the epic.
+3. `/to-tickets` to split it into thin vertical tickets, each cutting through table, rules, screen and tests.
+4. `/implement` per ticket, clearing context between tickets.
+
+There is no separate schema phase: each phase adds the tables it needs as migrations, in the ticket that first uses them.
+
 ## Global Constraints
 
-These apply to every phase below; they come directly from [`docs/README.md`](README.md) and the module docs.
+These apply to every phase below; they come from [`docs/README.md`](README.md) and the module docs.
 
 - Offline-first — no backend, no account/auth system, no network calls for core functionality.
-- Single-user — every table is implicitly scoped to one user; no tenancy/role columns anywhere.
-- Data must be exportable as JSON; the export format should be designed once the schema is stable (Phase 1) and implemented as its own phase (Phase 9), not bolted on per-module.
+- Single-user, single-currency — every table is implicitly scoped to one user; no tenancy, role or currency columns anywhere.
+- Data must be exportable as JSON; the export is designed and implemented in Phase 9, once every module's tables exist, not bolted on per-module.
 - Notifications are in-app only — no `expo-notifications` push registration, no email.
 - Reports have fixed layouts — no report builder, no user-defined columns.
-- All monetary fields are `decimal`-precision — in SQLite this means storing money as **integer cents** (or a fixed-point string) and never as floating point, to avoid rounding drift across amortization and variance calculations. Every schema/task below that touches money must follow this.
-- `DayDue` (1–31) resolution for Loans and Fixed Expenses always follows the table in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — implement this once as a shared date utility (Phase 1) and reuse it everywhere (Loans, Fixed Expenses, Notifications, Dashboard).
+- All monetary fields are stored as **integer cents**, never as floating point, to avoid rounding drift across amortization and variance calculations. Every schema/task below that touches money must follow this.
+- Every event that moves money posts a balanced `LedgerTransaction`. The record and its posting are written in **one SQLite transaction**, so neither can exist without the other.
+- Ledger rows are append-only. Inbound, Outbound, Debt Payment and Transfer records are never edited or deleted in place; they are only voided and optionally recreated.
+- Every calculation that sums Inbound/Outbound amounts excludes records where `IsVoided = true`.
+- Wallet balances, `SpentAmount`, `RemainingAmount`, `SuggestedAmount`, `TotalBudget` and the Carry-Over `TotalBalance` are computed by query, never stored.
+- `DayDue` (1–31) resolution for Loans and Fixed Expenses always follows the table in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — implement this once as a shared date utility (Phase 3) and reuse it everywhere (Loans, Fixed Expenses, Notifications, Dashboard).
+
+## Code Layout
+
+Each module is a folder under `src/features/`, split into layers. Paths in the phases below are relative to `src/`.
+
+```
+src/
+  app/                     # expo-router screens only
+  features/<module>/
+    domain/                # zod schemas and pure rules, framework-free
+    application/           # use cases and repository ports
+    infrastructure/        # Drizzle tables and repository implementations
+    ui/                    # screens' components, forms, Zustand stores
+  shared/
+    domain/                # ids, money, shared enums
+    infrastructure/db/     # sqlite client and migrations
+    lib/                   # result, day-due, date helpers
+    ui/                    # shared Tamagui components
+  providers/               # app-level providers
+  test/fakes/              # in-memory repositories for unit tests
+```
+
+`dashboard` and `reports` have no `domain` or `infrastructure` layer because they only read. `transaction-corrections` has no `infrastructure` layer because it writes through the other modules' repositories. Allocations, variance snapshots and the Carry-Over Pool belong to `budgets-and-periods`.
 
 ---
 
 ## Dependency Rationale (why this order)
 
 ```
-Phase 1  Data Layer (schema for everything)
+Phase 0   Repo & Tooling
              │
-Phase 2  App Shell (navigation, theme, state wiring)
+Phase 1   Wallets & Ledger, Database, App Shell  (every transaction needs a wallet and a posting)
              │
-Phase 3  Budget Periods & Sub-Periods  ──────────────┐
-             │                                        │  (transactions need an
-Phase 4  Outbound Transactions (incl. Loans)          │   open period to tag into,
-             │                                        │   and allocations need
-Phase 5  Inbound Transactions                         │   outbound categories to
-             │                                        │   exist first)
-Phase 6  Allocations, Variance Snapshot, Carry-Over ◄─┘
+Phase 2   Budget Periods & Sub-Periods  (outbound needs an open period to tag)
              │
-Phase 7  Notifications  (needs periods closing + Loans/Fixed to exist)
+Phase 3   Outbound Transactions (incl. Loans)
              │
-Phase 8  Dashboard  (read-only aggregate of Phases 3–7)
+Phase 4   Inbound Transactions
              │
-Phase 9  Reports + JSON Export  (read-only aggregate across ALL closed history)
+Phase 5   Transaction Corrections  (needs every voidable record type to exist)
              │
-Phase 10 Hardening & Release Prep
+Phase 6   Allocations, Variance Snapshot, Carry-Over Pool
+             │
+Phase 7   Notifications  (needs period close + Loans/Fixed to exist)
+             │
+Phase 8   Dashboard  (read-only aggregate of Phases 1–7)
+             │
+Phase 9   Reports + JSON Export  (read-only aggregate across all closed history)
+             │
+Phase 10  Hardening & Release Prep
 ```
 
-Budget Periods come before Outbound/Inbound Transactions because [Transaction Tagging](modules-and-features/budgets-and-periods.md#transaction-tagging) requires an open period to exist — building transaction entry first would mean building it twice. Allocations/Variance/Carry-Over come after both transaction types because they read from Outbound categories and write into Budget Periods. Notifications come after because `UpcomingFixedDue`/`UpcomingLoanPaymentDue` need real Fixed Expense and Loan records, and `PeriodSurplus`/`PeriodDeficit`/`CategoryDeficit` fire off the Variance Snapshot built in Phase 6. Dashboard and Reports are last because they are pure read/aggregation layers with no logic of their own — they only compose what already exists.
+- **Wallets & Ledger come before any transaction** because every Inbound, Outbound and Debt Payment record requires a `WalletId` and posts to the Ledger. Adding them later would mean reworking every form and backfilling postings. As the first slice, this phase also sets up the database and app shell that the rest build on.
+- **Budget Periods come before Outbound** because [Transaction Tagging](modules-and-features/budgets-and-periods.md#transaction-tagging) requires an open period to exist.
+- **Corrections come right after both transaction types.** Void works the same way for all of them, and Phase 6's sums can then be tested against real voided records. The void columns themselves are created with each table, so no later migration is needed.
+- **Allocations, Variance and Carry-Over come after transactions** because they read tagged Outbound records and write into Budget Periods.
+- **Notifications come after Phase 6** because the due-date types need real Fixed Expense and Loan records, and the close-time types fire off the Variance Snapshot.
+- **Dashboard and Reports are last** because they are pure read/aggregation layers with no logic of their own.
+
+---
+
+## Open Spec Questions
+
+The module docs leave these undecided. Each one should be answered, and the module doc updated, before the phase listed.
+
+| # | Question | Needed by |
+| - | -------- | --------- |
+| 1 | The Outbound and Debt Payment field tables have no period columns, but Transaction Tagging requires a link to exactly one Budget Period or Sub-Period. This plan assumes nullable `BudgetPeriodId` and `SubPeriodId` on both. | Phase 3 |
+| 2 | Fixed Expenses are single transactions, yet due-date notifications and Upcoming Obligations treat them as recurring bills, including bills not yet logged this month. Is there a separate recurring-bill record, or is the bill inferred from the latest transaction? | Phase 3 |
+| 3 | The opening posting debits the Wallet. For a `CreditCard` (credit-normal) that records money in the user's favor, not an amount owed. Should a card's opening balance post the other way round? | Phase 1 |
+| 4 | Can a wallet with a non-zero balance be archived? The spec doesn't say; the current code on `dev` refuses, except for a credit card with a negative balance. | Phase 1 |
+| 5 | A Financial Outbound withdrawal from the Carry-Over Pool creates a Financial Out record. Is that record tagged to a period, and so counted against its Financial allocation, or exempt from tagging? | Phase 6 |
+| 6 | Carry-Over withdrawals are not reversible, but the Financial Out record one creates can be voided. Does voiding it return the money to the pool, or should that void be blocked? | Phase 6 |
 
 ---
 
 ## Phase 0: Repo & Tooling Bootstrap
 
-**Objective:** Get an empty, runnable Expo app with every core library wired and a CI-less local quality gate (`lint`, `typecheck`, `test`) working, before any domain code is written.
+**Objective:** Get a runnable Expo app with every core library wired and a local quality gate (`lint`, `typecheck`, `test`) working, before more domain code is written.
 
-**Deliverables:**
-- `npx create-expo-app` scaffold with TypeScript template; `expo-router` configured with a placeholder tab layout.
-- Install and minimally configure: `drizzle-orm`, `drizzle-kit`, `expo-sqlite`, `zustand`, `tamagui` (+ babel/metro config), `react-hook-form`, `zod`, `@shopify/react-native-skia`, `expo-notifications`, `jest` + `jest-expo` + `@testing-library/react-native`.
-- `package.json` scripts: `lint`, `typecheck`, `test`, `test:watch`.
-- Git repo initialized (this project currently has no `.git` — confirm with the user before running `git init`, since that's a one-way structural change to the working directory).
-- Folder skeleton:
-  ```
-  app/                  # expo-router screens (empty placeholder route only)
-  db/
-    schema/             # Drizzle table definitions, one file per module
-    client.ts           # sqlite + drizzle instance
-    migrations/
-  modules/              # business logic, framework-free, per domain
-    outbound/
-    inbound/
-    budget-periods/
-    allocations/
-    carry-over/
-    notifications/
-    dashboard/
-    reports/
-  lib/                  # cross-cutting utilities (money, day-due resolution, dates)
-  stores/               # zustand stores
-  components/           # shared tamagui components
-  ```
+**Done:**
+- Expo app scaffolded with TypeScript and `expo-router`.
+- Core libraries installed: Drizzle, `expo-sqlite`, Zustand, Tamagui, `react-hook-form`, `zod`, Skia, `expo-notifications`, `jest` + `jest-expo` + `@testing-library/react-native`.
+- Feature module and shared layer folders created.
 
-**Definition of done:** `npx expo start` renders an empty app on a simulator/device; `npm run lint`, `npm run typecheck`, and `npm test` all pass with zero files (or one smoke test).
+**Remaining:**
+- `package.json` scripts: `typecheck`, `test`, `test:watch` (`lint` exists).
+- Config for ESLint, Jest (`jest-expo` preset, `@/` path alias), Tamagui and `drizzle-kit`, plus the Babel/Metro changes Tamagui and Drizzle migrations need.
+- Fix the typecheck: `ports.ts` imports `../domain/ledger.rules`, which was never committed. Adding that file belongs to Phase 1, but at least its `LedgerTotals` type is needed here to get a clean run.
+- Recheck the type error in the starter's `app-tabs.web.tsx` with dependencies installed from the lockfile, and fix it if it is still there.
+- Pin the Bun version the project expects: Bun 1.3.14 cannot read the committed `bun.lock`.
+- One smoke test.
+
+**Definition of done:** On a fresh clone, `bun install --frozen-lockfile` succeeds, `bunx expo start` renders the app on a simulator/device, and `bun run lint`, `bun run typecheck` and `bun run test` all pass.
 
 ---
 
-## Phase 1: Data Layer — Full Schema
+## Phase 1: Wallets & Ledger
 
-**Objective:** Encode every entity from every module doc as Drizzle tables in one pass, since later phases assume the full schema is stable and cross-referenceable (e.g., Notifications' soft references to `EntityType`/`EntityId`, Reports joining across almost every table).
+**Objective:** Build the system of record for money movement, along with the database and app shell it is the first to need. Phases 3–5 post through it, so its posting logic must be finished and tested first.
 
-**Deliverables (one Drizzle schema file per module, under `db/schema/`):**
-- `enums.ts` — all shared enums as TS union types + SQLite check constraints: `OutboundType`, `InboundType`, `InterestType`, `AssetType`, `EmploymentSubType`, `PayPeriod`, `WindfallSource`, `PeriodFrequency`, `VarianceStatus`, `CarryOverEntryType`, `CarryOverSource`, `NotificationType`.
-- `outbound.ts` — base outbound transaction table + type-specific tables (`Loan`, `DebtPayment`, `FixedExpense`, `VariableExpense`, `DiscretionaryExpense`, `FinancialOut`) exactly per [outbound-transactions.md](modules-and-features/outbound-transactions.md), including the `Debt Payment` exception (no base-structure inheritance).
-- `inbound.ts` — base inbound transaction table + `Employment`, `Freelance`, `Passive`, `Liquidation`, `Windfall`.
-- `budget-periods.ts` — `BudgetPeriod`, `SubPeriod`, `BudgetAllocation`, `PeriodVarianceSnapshot`.
-- `carry-over.ts` — `CarryOverPool` (singleton row), `CarryOverEntry`.
-- `notifications.ts` — `Notification`.
-- `db/client.ts` — opens the `expo-sqlite` database and exports a typed Drizzle instance.
-- `db/migrations/` — generated via `drizzle-kit generate`, applied on app boot.
-- `lib/money.ts` — integer-cents helpers (`toCents`, `fromCents`, `addMoney`, etc.) used by every schema/module from here on.
-- `lib/day-due.ts` — implements the DayDue 29–31 resolution table once; unit tested against every row of that table (Feb non-leap, Feb leap, 30-day months, 31-day months).
+**First ticket:** open a wallet with a starting balance and see it in the wallet list. That one path proves the database, ledger, navigation and test setup together.
 
-**Testing focus:** Schema-level tests that insert/read one row per table and verify constraints (e.g., `BudgetAllocation` exactly-one-of-`BudgetPeriodId`/`SubPeriodId`, `IsActive` uniqueness per period). `lib/day-due.ts` and `lib/money.ts` get full unit coverage since everything downstream depends on them.
+**Foundations, built by the tickets that first need them:**
+- `shared/infrastructure/db/` — a client that opens the `expo-sqlite` database and exports a typed Drizzle instance, plus migrations generated by `drizzle-kit generate`. A provider applies them before the first screen renders.
+- `shared/domain/money` — extend the existing `Money` type with integer-cents helpers (parse, format, add, subtract, one rounding rule).
+- `expo-router` layout with five tabs — Dashboard (home), Transactions, Budget, Wallets, Reports — plus Notifications and Settings/Export as stack screens, with placeholders for modules not built yet. The Expo starter screens, components and assets are removed.
+- Tamagui theme config (light/dark) and the shared components `MoneyText`, `EmptyState` and `SectionCard`.
+- The `react-hook-form` + `zod` form pattern, established by the create-wallet form.
 
-**Definition of done:** `drizzle-kit generate` + migration runs clean on a fresh app install; every table from the six module docs exists with matching fields/types; `lib/day-due` and `lib/money` are 100%-branch-tested.
+**Deliverables (`features/wallets-and-ledger/`):**
+- Tables: `Wallet`, `Transfer` (with the void fields), `LedgerTransaction`, `LedgerEntry`, with enums and the `WalletId`-only-for-wallet-legs rule backed by check constraints.
+- Wallet create, rename and archive. Archived wallets cannot be selected for new transactions, and wallets are never hard-deleted. Creating one with starting funds posts a `WalletOpening` entry against `OpeningBalanceEquity` rather than storing an initial balance.
+- `domain/ledger.rules` — balance calculation from debit/credit totals by `NormalBalance`, and the builders that turn each event in the [Posting Rules](modules-and-features/wallets-and-ledger.md#posting-rules) into a balanced posting. Complete the existing posting schema, which lacks `SourceId` and `Category`.
+- One shared posting use case that Transfers and Phases 3–5 all call, able to run inside the caller's SQLite transaction.
+- Transfers between two different wallets with an optional `Fee`. The destination receives `Amount`, the source is reduced by `Amount + Fee`, and the fee posts to `TransferFee`. Transfers are never tagged to a period and never count toward an allocation.
+- Repository implementations for the existing `WalletRepository` and `LedgerRepository` ports, plus in-memory fakes for tests.
+- Screens: wallet list with balances, wallet detail with its ledger entries, create/rename/archive, transfer form, and a shared wallet picker reused by Phases 3 and 4.
 
----
+**Testing focus:** Money helpers, fully covered; migrations on an empty database; every posting rule balances (debits equal credits); balances for debit-normal and credit-normal wallets; transfer with and without a fee, including to and from a credit card; archived wallets rejected; a failed posting rolls back the record that caused it.
 
-## Phase 2: App Shell — Navigation, Theme, State Wiring
-
-**Objective:** Stand up the screen skeleton and state plumbing so every later phase drops UI into an existing shell instead of also inventing navigation/theme structure mid-feature.
-
-**Deliverables:**
-- `expo-router` tab/stack layout matching the six modules: Dashboard (home), Transactions (Outbound/Inbound entry), Budget (Periods/Allocations/Carry-Over), Notifications, Reports, and a Settings/Export screen.
-- Tamagui theme config (light/dark) and a small shared component set: `MoneyText`, `EmptyState`, `SectionCard` — these are reused by Dashboard, Reports, and transaction lists starting in later phases.
-- Base Zustand stores: `useActivePeriodStore` (caches the current `IsActive` Budget Period so screens don't each re-query it) and `useNotificationBadgeStore` (unread count).
-- `react-hook-form` + `zod` base pattern established with one throwaway example form, deleted once Phase 4 supplies the first real form.
-
-**Definition of done:** App launches into a tab shell with all six placeholder screens reachable; theme switches light/dark; no domain logic yet.
+**Definition of done:** On a fresh install the migrations run clean and the app opens into the tab shell in light and dark themes. User can open wallets with starting balances and transfer between them, and every displayed balance is computed from ledger entries and matches hand-computed values.
 
 ---
 
-## Phase 3: Budget Periods & Sub-Periods
+## Phase 2: Budget Periods & Sub-Periods
 
-**Objective:** Build the temporal backbone every transaction and allocation tags into. This must exist before Phase 4/5 because transaction entry needs an open period to select.
+**Objective:** Build the temporal backbone that Outbound transactions and allocations tag into. This must exist before Phase 3 because outbound entry needs an open period to select.
 
-**Deliverables (`modules/budget-periods/`):**
-- Create/activate a Budget Period: enforce "only one `IsActive = true`", "no duplicate Month+Year", and the required-category-allocation gate (Fixed, Variable, Debt Payment must be allocated — this creates a forward dependency on Phase 6's allocation UI, so the create-period flow should allow saving a period as inactive/draft until allocations exist, then a separate "Activate" action once Phase 6 lands).
+**Deliverables (`features/budgets-and-periods/`):**
+- Tables: `BudgetPeriod`, `SubPeriod`, with unique Month+Year and at most one active period enforced by the database.
+- `useActivePeriodStore`, which caches the current `IsActive` Budget Period so screens don't each re-query it.
+- Create/activate a Budget Period: enforce "only one `IsActive = true`" and "no duplicate Month+Year".
+- The required-category gate (Fixed, Variable and Debt Payment must be allocated before activation) depends on Phase 6's allocations. Until then a period is saved as open but inactive, and the "Activate" action arrives in Phase 6. This does not block Phase 3, because tagging only requires a period to be open (`IsClosed = false`), not active.
 - Auto-generation of next month's period on close.
-- Sub-Period CRUD: frequency must be Weekly or Daily (never Monthly), must fall within parent's date range, no overlap with same-frequency siblings, single frequency per master period.
-- Manual close + automatic close (a scheduled/boot-time check comparing `EndDate` to now) — automatic close only sets `IsClosed`/`IsActive`/`ClosedDate` in this phase; the Variance Snapshot and Carry-Over deposit it triggers are stubbed here and wired for real in Phase 6.
+- Sub-Period CRUD: frequency must be Weekly or Daily (never Monthly), must fall within the parent's date range, no overlap with same-frequency siblings, single frequency per master period.
+- Manual close + automatic close (a boot-time check comparing `EndDate` to now). In this phase closing only sets `IsClosed`/`IsActive`/`ClosedDate` and closes open sub-periods; the Variance Snapshot and Carry-Over deposit are wired in during Phase 6.
 - Screens: Period list/detail, Sub-Period list/detail, "Create next period" flow.
 
-**Definition of done:** User can create a period, add sub-periods, close a period (manually or by date rollover), and see accurate `IsActive`/`IsClosed` state — verified with unit tests on the creation/closing rules plus one end-to-end flow test.
+**Definition of done:** User can create a period, add sub-periods, close a period (manually or by date rollover), and see accurate state — verified with unit tests on the creation/closing rules plus one end-to-end flow test.
 
 ---
 
-## Phase 4: Outbound Transactions (incl. Loans)
+## Phase 3: Outbound Transactions (incl. Loans)
 
 **Objective:** Implement all payable capture, including the amortization math, since Debt Payment and Fixed Expense DayDue values feed Phase 7 (Notifications) and Phase 8 (Dashboard obligations).
 
-**Deliverables (`modules/outbound/`):**
-- Loan CRUD with both interest calculations (`AddOn`, `ReducingBalance`) per the formulas in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — `MonthlyPayment` computed and stored as a derived field, recalculated on edit.
-- Debt Payment entry: on save, atomically reduce the linked Loan's `Balance` by `PrincipalPaid`, decrement `RemainingTerm` by 1, and set `IsActive = false` once `RemainingTerm` reaches 0 or `Balance` reaches 0.
-- Fixed, Variable, Discretionary, Financial Out entry forms (`react-hook-form` + `zod` schemas per type), each requiring Transaction Tagging to an open period or sub-period (never both) per the tagging rules — including the "TransactionDate outside period range → warn but allow" behavior.
-- Transaction list/history screens per type, and a shared "tag to period" picker component reused by Phase 5.
+**Deliverables (`features/outbound-transactions/`):**
+- Tables: the base outbound table, `Loan`, `DebtPayment`, `FixedExpense`, `VariableExpense`, `DiscretionaryExpense`, `FinancialOut`. The base table and `DebtPayment` each carry `WalletId`, the period link and the void fields; Debt Payment does not inherit the base structure.
+- `shared/lib/day-due` — implements the DayDue 29–31 resolution table once.
+- Loan CRUD with both interest calculations (`AddOn`, `ReducingBalance`) per the formulas in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — `MonthlyPayment` computed as a derived field, recalculated on edit. Loan records can be edited directly; they are outside the void/recreate rules.
+- Debt Payment entry: on save, atomically reduce the linked Loan's `Balance` by `PrincipalPaid`, decrement `RemainingTerm` by 1, set `IsActive = false` once the loan is fully settled, and post `PrincipalPaid + InterestPaid` to the Ledger as one line.
+- Fixed, Variable, Discretionary and Financial Out entry forms (`react-hook-form` + `zod` schemas per type).
+- Every form requires a Wallet and a tag to exactly one open period or sub-period, including the "TransactionDate outside period range → warn but allow" behavior. Every save posts to the Ledger through Phase 1.
+- Transaction list/history screens per type, and a "tag to period" picker component. Saved transactions are read-only; correcting them arrives in Phase 5.
 
-**Testing focus:** Both interest formulas against hand-computed fixtures; Debt Payment's cascading update to Loan; tagging rules (exactly one of period/sub-period, closed periods unselectable, late-entry warning).
+**Testing focus:** `day-due` against every row of its table (Feb non-leap, Feb leap, 30-day months, 31-day months); both interest formulas against hand-computed fixtures; Debt Payment's cascading update to Loan; wallet balance after each type, including spending on a credit card; tagging rules (exactly one of period/sub-period, closed periods unselectable, late-entry warning).
 
-**Definition of done:** All five Outbound types plus Loans/Debt Payment are enterable, tagged, and listed; loan amortization math is verified against known-good numbers for both interest types.
+**Definition of done:** All five Outbound types plus Loans are enterable, tagged and listed; each save reduces the chosen wallet (or raises what a credit card owes) by the right amount; loan math is verified against known-good numbers for both interest types.
 
 ---
 
-## Phase 5: Inbound Transactions
+## Phase 4: Inbound Transactions
 
-**Objective:** Mirror Phase 4's entry pattern for income. Comes after Outbound because `Passive`/`Liquidation` reference the same shared `AssetType` enum and asset-tracking conventions established while building Financial Out in Phase 4.
+**Objective:** Mirror Phase 3's entry pattern for income. Comes after Outbound because `Passive`/`Liquidation` reuse the `AssetType` enum and asset conventions established with Financial Out.
 
-**Deliverables (`modules/inbound/`):**
-- Employment, Freelance, Passive, Liquidation, Windfall entry forms and list screens, per [inbound-transactions.md](modules-and-features/inbound-transactions.md).
-- Note Inbound Transactions are **not** tagged to periods (grouped by `TransactionDate` only per the Dashboard/Reports docs) — so this phase does not reuse Phase 4's period-tagging picker, only its form/list scaffolding.
+**Deliverables (`features/inbound-transactions/`):**
+- Tables: the base inbound table (with `WalletId` and the void fields), `Employment`, `Freelance`, `Passive`, `Liquidation`, `Windfall`.
+- Employment, Freelance, Passive, Liquidation and Windfall entry forms and list screens, per [inbound-transactions.md](modules-and-features/inbound-transactions.md).
+- Every form requires a Wallet, and every save posts to the Ledger through Phase 1.
+- Inbound Transactions are **not** tagged to periods (they are grouped by `TransactionDate`), so this phase reuses Phase 3's form/list scaffolding but not its period picker.
 
-**Definition of done:** All five Inbound types are enterable and listed, filterable by date range (needed directly by Phase 9's Income Breakdown Report).
+**Definition of done:** All five Inbound types are enterable and listed, each save increases the chosen wallet's balance, and the list is filterable by date range (needed by Phase 9's Income Breakdown Report).
+
+---
+
+## Phase 5: Transaction Corrections
+
+**Objective:** Give the user the only supported way to fix a mistake: void a record, then optionally recreate it. One flow covers Outbound, Debt Payment, Inbound and Transfer.
+
+**Deliverables (`features/transaction-corrections/`):**
+- Void use case, per [transaction-corrections.md](modules-and-features/transaction-corrections.md): set the void fields and post a reversing `LedgerTransaction` with every leg's `Direction` flipped. Its `SourceType` is `Void` and its `SourceId` is the original **LedgerTransaction's** Id, not the transaction record's.
+- Voiding rules: a record can only be voided once, voiding is permanent, and Outbound or Debt Payment records tagged to a closed period or sub-period cannot be voided. Inbound and Transfers can always be voided.
+- Voiding a Debt Payment also reverses its effect on the Loan: restore `Balance`, add 1 to `RemainingTerm`, and reactivate the Loan if this payment had settled it.
+- Edit flow as Void + Recreate: prefill the original form, void the original, and save the replacement with `RevisionOfId` set. Both steps run in one SQLite transaction.
+- Void and Edit actions on every transaction detail screen, with voided records and revision links visible in history.
+
+**Testing focus:** A void returns every affected wallet to its previous balance, including a Transfer with a fee; Debt Payment reversal, including a payment that settled the loan; closed-period and double-void rejection; multi-step revision chains leave only the latest record live.
+
+**Definition of done:** Any voidable record can be voided or corrected from its detail screen; wallet and loan balances match hand-computed values afterward; no code path updates or deletes a ledger row.
 
 ---
 
 ## Phase 6: Allocations, Variance Snapshot, Carry-Over Pool
 
-**Objective:** Build the actual budgeting engine that ties Phases 3–5 together — this is the module every notification and dashboard/report figure ultimately traces back to.
+**Objective:** Build the budgeting engine that ties periods and transactions together. Every close-time notification and budget figure traces back to it.
 
-**Deliverables (`modules/allocations/` and `modules/carry-over/`):**
-- Budget Allocation CRUD at master and sub-period level, enforcing: one allocation per category per period/sub-period, exactly-one-of-`BudgetPeriodId`/`SubPeriodId`, required-category gate now wired back into Phase 3's period activation flow, `SuggestedAmount` calculation, active-loan `MonthlyPayment` sum as the Debt Payment minimum-suggested warning.
-- Live `SpentAmount`/`RemainingAmount` computation (queried, never stored) — this is what Dashboard's Category Allocation Status reads directly.
-- Period Variance Snapshot generation on close: sub-period snapshots first, rolled up into master, immutable once written, categories with no allocation excluded — wire this into Phase 3's close flow (replacing the stub from Phase 3).
-- Carry-Over Pool: singleton balance, Deposit entry auto-created on positive master variance at close, Withdrawal flows for Budget Deployment (bumps a target allocation's `AllocatedAmount`, recalculates `TotalBudget`) and Financial Outbound (creates a Financial Out record via Phase 4's form, `BudgetPeriodId` null).
+**Deliverables (`features/budgets-and-periods/`):**
+- Tables: `BudgetAllocation` (exactly one of `BudgetPeriodId`/`SubPeriodId`, by check constraint), `PeriodVarianceSnapshot`, `CarryOverPool` (singleton row), `CarryOverEntry`.
+- Budget Allocation CRUD at master and sub-period level, enforcing: one allocation per category per period/sub-period, exactly-one-of-`BudgetPeriodId`/`SubPeriodId`, `SuggestedAmount` calculation, the warning when sub-period allocations exceed the master, and the active-loan `MonthlyPayment` sum as the Debt Payment minimum-suggested warning.
+- The "Activate" action and required-category gate deferred from Phase 2.
+- Live `SpentAmount`/`RemainingAmount` computation, excluding voided records — this is what Dashboard's Category Allocation Status reads directly.
+- Period Variance Snapshot generation on close, wired into Phase 2's close flow: sub-period snapshots first, rolled up into master, immutable once written, categories with no allocation excluded.
+- Carry-Over Pool: singleton balance; Deposit entry auto-created on positive master variance at close; Withdrawal flows for Budget Deployment (raises a target allocation's `AllocatedAmount`, creating it if needed, and so `TotalBudget`) and Financial Outbound (creates a Financial Out record through Phase 3, with a Wallet; the Carry-Over entry's own `BudgetPeriodId` is null).
+- Deposits and Budget Deployments post nothing to the Ledger. A Financial Outbound withdrawal's Financial Out record posts as a normal outbound transaction.
 - Screens: Allocation editor (per period), Carry-Over Pool balance + deploy/withdraw flow.
 
-**Testing focus:** Variance sign classification (`OnBudget`/`Surplus`/`Deficit`), snapshot immutability, carry-over balance math (deposits minus withdrawals never negative), sub-period roll-up regardless of `ResetsEachCycle`.
+**Testing focus:** Variance sign classification (`OnBudget`/`Surplus`/`Deficit`), snapshot immutability, voided records excluded from spent amounts, withdrawals never exceeding the pool balance, sub-period roll-up regardless of `ResetsEachCycle`.
 
-**Definition of done:** Closing a period with allocations produces correct, immutable snapshots and — when in surplus — a Carry-Over deposit; deploying carry-over correctly boosts a future period's allocation and `TotalBudget`.
+**Definition of done:** Closing a period with allocations produces correct, immutable snapshots and — when in surplus — a Carry-Over deposit; deploying carry-over correctly boosts an open period's allocation and `TotalBudget`; wallet balances are unchanged by deposits and deployments.
 
 ---
 
 ## Phase 7: Notifications
 
-**Objective:** Wire the five notification types now that their triggers (period close + variance from Phase 6, Loan/Fixed Expense DayDue from Phase 4) actually exist and produce real data.
+**Objective:** Wire the five notification types now that their triggers (period close + variance from Phase 6, Loan/Fixed Expense DayDue from Phase 3) exist and produce real data.
 
-**Deliverables (`modules/notifications/`):**
+**Deliverables (`features/notifications/`):**
+- Table: `Notification`.
 - Close-time notifications (`PeriodSurplus`, `PeriodDeficit`, `CategoryDeficit`) generated immediately after Phase 6's Variance Snapshot write, in the same transaction/flow.
-- Daily due-date evaluation (`UpcomingFixedDue`, `UpcomingLoanPaymentDue`) as an app-boot/foreground check (no push, so this can't run truly in the background — evaluate on app open, using `lib/day-due.ts` from Phase 1) with the `[today+1, today+7]` window and duplicate-suppression keyed on `(EntityType, EntityId, Month, Year)` reset monthly.
-- Notification list screen, mark-as-read (one-way), unread badge wired to Phase 2's `useNotificationBadgeStore`.
+- Daily due-date evaluation (`UpcomingFixedDue`, `UpcomingLoanPaymentDue`) as an app-boot/foreground check (no push, so this can't run truly in the background — evaluate on app open, using `day-due` from Phase 3) with the `[today+1, today+7]` window. A notification is suppressed while an unread one exists for the same `(EntityType, EntityId, Month, Year)`.
+- Voided Fixed Expenses never trigger a due-date notification.
+- Notification list screen, mark-as-read (one-way), unread badge backed by a `useNotificationBadgeStore` (unread count).
 
-**Testing focus:** Trigger conditions for each of the five types against fixture data; duplicate suppression logic across month boundaries; DayDue-window edge cases (due today excluded, due in exactly 7 days included).
+**Testing focus:** Trigger conditions for each of the five types against fixture data; duplicate suppression across month boundaries; DayDue-window edge cases (due today excluded, due in exactly 7 days included, window crossing into next month).
 
 **Definition of done:** Closing a test period produces the correct set of close-time notifications; simulated date advancement produces due-date notifications on the correct day and suppresses duplicates correctly.
 
@@ -199,30 +288,30 @@ Budget Periods come before Outbound/Inbound Transactions because [Transaction Ta
 
 ## Phase 8: Dashboard
 
-**Objective:** Assemble the real-time, read-only view. Every component here is pure composition of Phases 3–7 — no new domain logic, only aggregation queries — which is why it comes after all of them.
+**Objective:** Assemble the real-time, read-only view. Every component here is pure composition of Phases 1–7 — no new domain logic, only aggregation queries.
 
-**Deliverables (`modules/dashboard/`):**
-- Period Summary, Category Allocation Status, Cash Flow Summary, Sub-Period Progress (conditional), Active Loans Overview, Upcoming Obligations, Carry-Over Pool Snapshot, Recent Transactions — each implemented exactly per [dashboard.md](modules-and-features/dashboard.md), including the "no active period → empty state" rule applied per-component.
-- One dashboard query module (`modules/dashboard/queries.ts`) so screens stay presentation-only and the aggregation logic is independently testable.
+**Deliverables (`features/dashboard/`):**
+- All nine components, per [dashboard.md](modules-and-features/dashboard.md): Period Summary, Category Allocation Status, Cash Flow Summary, Sub-Period Progress (conditional), Active Loans Overview, Wallet Balances (with `TotalNetWorth`), Upcoming Obligations, Carry-Over Pool Snapshot, Recent Transactions — including the "no active period → empty state" rule.
+- One dashboard query module in `application/` so screens stay presentation-only and the aggregation logic is independently testable.
 
-**Testing focus:** Each component's calculation against fixture data (e.g., `DaysRemaining` floor-to-zero, Upcoming Obligations excluding already-passed DayDue, Recent Transactions merging Inbound+Outbound correctly including Debt Payment's derived Name/Amount).
+**Testing focus:** Each component's calculation against fixture data (e.g., `DaysRemaining` floor-to-zero, net worth subtracting credit card balances, Upcoming Obligations excluding already-passed DayDue, Recent Transactions merging Inbound+Outbound correctly including Debt Payment's derived Name/Amount, voided records excluded).
 
-**Definition of done:** With seeded fixture data spanning an active period, sub-periods, loans, and carry-over history, every Dashboard component renders values matching hand-computed expectations.
+**Definition of done:** With seeded fixture data spanning an active period, sub-periods, wallets, loans, voided records and carry-over history, every Dashboard component renders values matching hand-computed expectations.
 
 ---
 
 ## Phase 9: Reports & JSON Export
 
-**Objective:** Build the last read-only layer — historical, cross-period aggregation — plus the offline-first JSON export, which needs the full stable schema from Phase 1 to serialize.
+**Objective:** Build the last read-only layer — historical, cross-period aggregation — plus the offline-first JSON export, which needs every module's tables to exist before it can serialize them.
 
-**Deliverables (`modules/reports/`):**
-- All eight reports per [reports.md](modules-and-features/reports.md): Monthly Summary, Category Spending, Income Breakdown, Needs vs Wants, Loan Amortization, Period Variance History, Carry-Over Ledger, Net Gain/Loss — each as a filter form + query + result table, matching filters/columns/rules exactly (zero-division guards, ordering, totals rows).
-- Skia-rendered infographic export per report (the "beautiful shareable" requirement from the architecture doc) — build this after the eight data queries are correct, as a rendering layer on top of already-verified data.
-- JSON export/import: serialize the full local database to a single JSON file the user can save/share, and a matching import path that validates and restores it — this is the offline-first data-ownership guarantee from the top-level README and belongs in its own task since it touches every table from Phase 1.
+**Deliverables (`features/reports/`):**
+- All nine reports per [reports.md](modules-and-features/reports.md): Monthly Summary, Category Spending, Income Breakdown, Needs vs Wants, Loan Amortization, Period Variance History, Carry-Over Ledger, Wallet Statement, Net Gain/Loss — each as a filter form + query + result table, matching filters/columns/rules exactly (zero-division guards, ordering, totals rows).
+- Skia-rendered infographic export per report — build this after the nine data queries are correct, as a rendering layer on top of already-verified data.
+- JSON export/import: serialize the full local database to a single JSON file the user can save/share, and a matching import path that validates and restores it, including ledger rows and void/revision links. It touches every table, so it belongs in its own task.
 
-**Testing focus:** Each report's edge cases (zero-total percentage guards, empty-result states, ordering); round-trip export→import produces an identical database snapshot.
+**Testing focus:** Each report's edge cases (zero-total percentage guards, empty-result states, ordering); voided records excluded from totals; Wallet Statement's final `RunningBalance` matching the live wallet balance, including for archived wallets; round-trip export→import produces an identical database snapshot.
 
-**Definition of done:** All eight reports produce correct output against multi-period fixture data; a full export followed by import on a clean install restores identical state.
+**Definition of done:** All nine reports produce correct output against multi-period fixture data; a full export followed by import on a clean install restores identical state.
 
 ---
 
@@ -232,11 +321,12 @@ Budget Periods come before Outbound/Inbound Transactions because [Transaction Ta
 
 **Deliverables:**
 - Accessibility pass on Tamagui components (labels, contrast, touch targets).
-- Performance check on the heaviest aggregation queries (Dashboard, multi-period Reports) against a large seeded dataset (multi-year of periods/transactions).
-- Empty-state and error-state audit across every screen (no active period, no loans, no notifications, first-run with zero data).
-- `expo-notifications` local scheduling review (in-app only, per constraints — confirm no accidental push registration).
+- Performance check on the heaviest aggregation queries (wallet balances, Dashboard, multi-period Reports) against a large seeded dataset (multi-year of periods/transactions).
+- Ledger integrity check over that dataset: every `LedgerTransaction` balances, and every money-moving record has its posting.
+- Empty-state and error-state audit across every screen (no wallets, no active period, no loans, no notifications, first-run with zero data).
+- `expo-notifications` review (in-app only, per constraints — confirm no accidental push registration).
 - App icon, splash screen, store metadata.
-- Final full regression pass of `npm run lint && npm run typecheck && npm test`.
+- Final full regression pass of `bun run lint`, `bun run typecheck` and `bun run test`.
 
 **Definition of done:** App is installable via EAS build, has no console warnings on cold start with an empty database, and passes the full test suite.
 
@@ -245,7 +335,19 @@ Budget Periods come before Outbound/Inbound Transactions because [Transaction Ta
 ## Coverage Check
 
 Every module doc maps to at least one phase above:
-[Outbound Transactions](modules-and-features/outbound-transactions.md) → Phase 4 · [Inbound Transactions](modules-and-features/inbound-transactions.md) → Phase 5 · [Budgets & Periods](modules-and-features/budgets-and-periods.md) → Phases 3 & 6 · [Notifications](modules-and-features/notifications.md) → Phase 7 · [Dashboard](modules-and-features/dashboard.md) → Phase 8 · [Reports](modules-and-features/reports.md) → Phase 9. The architecture doc's full tech stack (Expo, Drizzle, expo-router, Zustand, Tamagui, Skia, react-hook-form/zod, expo-notifications, jest) is introduced across Phases 0–2 and exercised in every phase after.
+
+| Module doc | Phase |
+| ---------- | ----- |
+| [Wallets & Ledger](modules-and-features/wallets-and-ledger.md) | 1 |
+| [Budgets & Periods](modules-and-features/budgets-and-periods.md) | 2 and 6 |
+| [Outbound Transactions](modules-and-features/outbound-transactions.md) | 3 |
+| [Inbound Transactions](modules-and-features/inbound-transactions.md) | 4 |
+| [Transaction Corrections](modules-and-features/transaction-corrections.md) | 5 |
+| [Notifications](modules-and-features/notifications.md) | 7 |
+| [Dashboard](modules-and-features/dashboard.md) | 8 |
+| [Reports](modules-and-features/reports.md) | 9 |
+
+The architecture doc's full tech stack (Expo, Drizzle, expo-router, Zustand, Tamagui, Skia, react-hook-form/zod, expo-notifications, jest) is installed in Phase 0 and put to use from Phase 1 onward.
 
 ---
 Back to [Saldo](../README.md) · [System Requirements & Design](README.md)
