@@ -17,7 +17,7 @@ As of 2026-12-31. Code lives on the `dev` branch; `main` holds the documentation
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
 | 0 | Repo & Tooling Bootstrap | Done |
-| 1 | Wallets & Ledger | In progress — built and checked on an Android device. Open: the status bar is unreadable in the light theme (#11) |
+| 1 | Wallets & Ledger | Done |
 | 2 | Budget Periods & Sub-Periods | Not started |
 | 3 | Outbound Transactions (incl. Loans) | Not started |
 | 4 | Inbound Transactions | Not started |
