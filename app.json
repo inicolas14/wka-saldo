@@ -7,9 +7,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "wkasaldo",
     "userInterfaceStyle": "automatic",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -19,10 +16,6 @@
       },
       "predictiveBackGestureEnabled": false,
       "allowBackup": false
-    },
-    "web": {
-      "output": "server",
-      "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
       "expo-router",
