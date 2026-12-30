@@ -1,5 +1,5 @@
 import type { Currency } from './currency';
-import { MoneySchema, type Money } from './money.schema';
+import { MoneySchema, ZERO_MONEY, type Money } from './money.schema';
 
 /** The largest single amount, in the currency's smallest unit. */
 export const MAX_AMOUNT: Money = MoneySchema.parse(1_000_000_000_000);
@@ -50,4 +50,9 @@ export function addMoney(first: Money, second: Money): Money {
 
 export function subtractMoney(first: Money, second: Money): Money {
   return MoneySchema.parse(first - second);
+}
+
+/** The amount with its sign reversed. */
+export function negateMoney(amount: Money): Money {
+  return subtractMoney(ZERO_MONEY, amount);
 }

@@ -1,6 +1,6 @@
 import type { WalletId } from '@/shared/domain/ids';
-import { addMoney, subtractMoney } from '@/shared/domain/money';
-import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
+import { addMoney, negateMoney } from '@/shared/domain/money';
+import type { Money } from '@/shared/domain/money.schema';
 import { err, ok, type Result } from '@/shared/lib/result';
 
 import { NO_TOTALS, walletBalance, type LedgerTotals } from '../domain/ledger.rules';
@@ -35,7 +35,7 @@ export function postToLedger(
       credit: addMoney(totals.credit, change.credit),
     });
     if (balance < 0 && !canGoBelowZero(wallet.walletType)) {
-      const shortfall = subtractMoney(ZERO_MONEY, balance);
+      const shortfall = negateMoney(balance);
       return err({ type: 'InsufficientFunds', ...named, shortfall });
     }
   }
