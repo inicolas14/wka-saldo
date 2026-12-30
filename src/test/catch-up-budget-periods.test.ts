@@ -138,7 +138,7 @@ test('a ticked split carries over to the new month with its Sub-Periods', async 
 test('after several months only the current one is created, with the ticked split', async () => {
   const { create, catchUp, listed, opened } = await setUp();
   create(9, 2026, TENS_TICKED);
-  // December is skipped while it would still be in its Late-Entry Days.
+  // January 2 is within the Late-Entry Days of December, which has no period.
   const now = new Date(2027, 0, 2);
 
   catchUp(now);

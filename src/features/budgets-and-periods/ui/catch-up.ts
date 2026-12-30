@@ -12,7 +12,7 @@ import { createUnitOfWork } from '../infrastructure/unit-of-work';
  * Catches the Budget Periods up with the phone's date and reloads the screens showing them. A
  * failure saves nothing and is logged; it isn't thrown.
  */
-export function catchUp(database: Database): void {
+export function catchUpPeriods(database: Database): void {
   try {
     catchUpBudgetPeriods(createUnitOfWork(database));
     notifySaved();
@@ -21,13 +21,13 @@ export function catchUp(database: Database): void {
   }
 }
 
-/** Calls `catchUp` each time the app returns to the foreground. */
-export function useCatchUpOnForeground(): void {
+/** Calls `catchUpPeriods` each time the app returns to the foreground. */
+export function useCatchUpPeriodsOnForeground(): void {
   const database = useDatabase();
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') catchUp(database);
+      if (state === 'active') catchUpPeriods(database);
     });
     return () => subscription.remove();
   }, [database]);

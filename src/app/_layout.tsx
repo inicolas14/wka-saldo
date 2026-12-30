@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 
-import { catchUp, useCatchUpOnForeground } from '@/features/budgets-and-periods/ui/catch-up';
+import { catchUpPeriods, useCatchUpPeriodsOnForeground } from '@/features/budgets-and-periods/ui/catch-up';
 import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
 import { DatabaseProvider } from '@/providers/database-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -8,7 +8,7 @@ import { ThemeProvider } from '@/providers/theme-provider';
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <DatabaseProvider onReady={catchUp}>
+      <DatabaseProvider onReady={catchUpPeriods}>
         <RootStack />
       </DatabaseProvider>
     </ThemeProvider>
@@ -21,7 +21,7 @@ export default function RootLayout() {
  */
 function RootStack() {
   const hasCurrency = useCurrency() !== null;
-  useCatchUpOnForeground();
+  useCatchUpPeriodsOnForeground();
 
   return (
     <Stack>
