@@ -1,7 +1,7 @@
+import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
 import type { TransferId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
-import type { Result } from '@/shared/lib/result';
 
 import type { LedgerTotals, TransferLegs } from '../domain/ledger.rules';
 import type { Direction, LedgerPosting, SourceType } from '../domain/ledger.schema';
@@ -65,10 +65,4 @@ export type Repositories = {
   settings: SettingsRepository;
 };
 
-/**
- * Runs synchronous work in one database transaction, passing it the repositories.
- * Everything it wrote is rolled back when it returns a failed result or throws.
- */
-export interface UnitOfWork {
-  run<T, E>(work: (repositories: Repositories) => Result<T, E>): Result<T, E>;
-}
+export type UnitOfWork = SharedUnitOfWork<Repositories>;

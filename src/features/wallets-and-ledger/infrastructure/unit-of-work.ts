@@ -1,5 +1,5 @@
 import type { Database } from '@/shared/infrastructure/db/database';
-import type { Result } from '@/shared/lib/result';
+import { createDatabaseUnitOfWork } from '@/shared/infrastructure/db/unit-of-work';
 
 import type { Repositories, UnitOfWork } from '../application/ports';
 import { createLedgerRepository } from './ledger.repository';
@@ -16,24 +16,6 @@ export function createRepositories(database: Database): Repositories {
   };
 }
 
-/** Thrown inside a transaction to roll it back while keeping the failed result. */
-class Rollback {
-  constructor(readonly result: Result<never, unknown>) {}
-}
-
 export function createUnitOfWork(database: Database): UnitOfWork {
-  return {
-    run: <T, E>(work: (repositories: Repositories) => Result<T, E>): Result<T, E> => {
-      try {
-        return database.transaction((tx) => {
-          const result = work(createRepositories(tx));
-          if (!result.ok) throw new Rollback(result);
-          return result;
-        });
-      } catch (error) {
-        if (error instanceof Rollback) return error.result as Result<never, E>;
-        throw error;
-      }
-    },
-  };
+  return createDatabaseUnitOfWork(database, createRepositories);
 }
