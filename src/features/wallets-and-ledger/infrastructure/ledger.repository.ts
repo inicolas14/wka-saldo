@@ -1,4 +1,5 @@
-import { desc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, ne, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
@@ -8,9 +9,13 @@ import type { LedgerRepository } from '../application/ports';
 import { NO_TOTALS } from '../domain/ledger.rules';
 import type { Direction } from '../domain/ledger.schema';
 import { ledgerEntry, ledgerPosting } from './ledger.table';
+import { wallet } from './wallet.table';
 
 const sumOf = (direction: Direction) =>
   sql<Money>`coalesce(sum(case when ${ledgerEntry.direction} = ${direction} then ${ledgerEntry.amount} else 0 end), 0)`;
+
+/** The other entries of an entry's Posting. */
+const otherEntry = alias(ledgerEntry, 'other_entry');
 
 const totalColumns = {
   walletId: ledgerEntry.walletId,
@@ -59,9 +64,18 @@ export function createLedgerRepository(database: Database): LedgerRepository {
           sourceType: ledgerPosting.sourceType,
           direction: ledgerEntry.direction,
           amount: ledgerEntry.amount,
+          otherWalletName: wallet.name,
         })
         .from(ledgerEntry)
         .innerJoin(ledgerPosting, eq(ledgerEntry.postingId, ledgerPosting.id))
+        .leftJoin(
+          otherEntry,
+          and(
+            eq(otherEntry.postingId, ledgerEntry.postingId),
+            ne(otherEntry.walletId, ledgerEntry.walletId),
+          ),
+        )
+        .leftJoin(wallet, eq(wallet.id, otherEntry.walletId))
         .where(eq(ledgerEntry.walletId, walletId))
         .orderBy(desc(ledgerPosting.transactionDate), desc(ledgerEntry.id))
         .all(),

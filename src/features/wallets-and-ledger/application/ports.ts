@@ -1,9 +1,9 @@
-import type { WalletId } from '@/shared/domain/ids';
+import type { TransferId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 import type { Result } from '@/shared/lib/result';
 
-import type { LedgerTotals } from '../domain/ledger.rules';
+import type { LedgerTotals, TransferLegs } from '../domain/ledger.rules';
 import type { Direction, LedgerPosting, SourceType } from '../domain/ledger.schema';
 import type { Wallet } from '../domain/wallet.schema';
 
@@ -27,6 +27,8 @@ export type RecordedEntry = {
   sourceType: SourceType;
   direction: Direction;
   amount: Money;
+  /** The name of the other Wallet in the same Posting, or null when there is none. */
+  otherWalletName: string | null;
 };
 
 export interface LedgerRepository {
@@ -38,6 +40,16 @@ export interface LedgerRepository {
   entriesFor(walletId: WalletId): RecordedEntry[];
 }
 
+export type NewTransfer = TransferLegs & {
+  transactionDate: TransactionDate;
+  remarks?: string;
+};
+
+export interface TransferRepository {
+  /** Saves a Transfer that is not voided. */
+  insert(transfer: NewTransfer): TransferId;
+}
+
 export interface SettingsRepository {
   getCurrencyCode(): string | null;
   saveCurrencyCode(code: string): void;
@@ -46,6 +58,7 @@ export interface SettingsRepository {
 export type Repositories = {
   wallets: WalletRepository;
   ledger: LedgerRepository;
+  transfers: TransferRepository;
   settings: SettingsRepository;
 };
 

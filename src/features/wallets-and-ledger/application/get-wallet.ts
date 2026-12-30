@@ -8,6 +8,8 @@ import type { RecordedEntry, Repositories } from './ports';
 export type WalletEntry = Pick<RecordedEntry, 'id' | 'date' | 'sourceType'> & {
   /** What the entry added to the balance, negative when it lowered it. */
   change: Money;
+  /** The other Wallet the money went to or came from, or null when only one Wallet was involved. */
+  counterpart: { name: string; flow: 'to' | 'from' } | null;
 };
 
 export type WalletWithEntries = Pick<Wallet, 'name' | 'walletType'> & {
@@ -26,11 +28,17 @@ export function getWallet({ wallets, ledger }: Repositories, id: WalletId): Wall
     name,
     walletType,
     balance: walletBalance(walletType, ledger.totalsFor(id)),
-    entries: ledger.entriesFor(id).map(({ id, date, sourceType, direction, amount }) => ({
-      id,
-      date,
-      sourceType,
-      change: balanceChange(walletType, direction, amount),
-    })),
+    entries: ledger
+      .entriesFor(id)
+      .map(({ id, date, sourceType, direction, amount, otherWalletName }) => ({
+        id,
+        date,
+        sourceType,
+        change: balanceChange(walletType, direction, amount),
+        counterpart:
+          otherWalletName === null
+            ? null
+            : { name: otherWalletName, flow: direction === 'Debit' ? 'from' : 'to' },
+      })),
   };
 }

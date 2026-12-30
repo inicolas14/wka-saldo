@@ -4,12 +4,14 @@ import type { Result } from '@/shared/lib/result';
 import type { Repositories, UnitOfWork } from '../application/ports';
 import { createLedgerRepository } from './ledger.repository';
 import { createSettingsRepository } from './settings.repository';
+import { createTransferRepository } from './transfer.repository';
 import { createWalletRepository } from './wallet.repository';
 
 export function createRepositories(database: Database): Repositories {
   return {
     wallets: createWalletRepository(database),
     ledger: createLedgerRepository(database),
+    transfers: createTransferRepository(database),
     settings: createSettingsRepository(database),
   };
 }

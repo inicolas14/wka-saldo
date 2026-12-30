@@ -1,6 +1,7 @@
 import { getWallet } from '@/features/wallets-and-ledger/application/get-wallet';
 import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
 import { postToLedger } from '@/features/wallets-and-ledger/application/post-to-ledger';
+import { transferMoney } from '@/features/wallets-and-ledger/application/transfer-money';
 import type { CreateWallet } from '@/features/wallets-and-ledger/domain/wallet.schema';
 import {
   createRepositories,
@@ -54,7 +55,7 @@ async function setUp() {
   const listed = (walletId: WalletId) =>
     getWallet(repositories, walletId)?.entries.map((entry) => [entry.date, entry.change]);
 
-  return { repositories, open, move, listed };
+  return { repositories, unitOfWork, open, move, listed };
 }
 
 test('a Wallet is shown with its name, type, balance and Opening Balance entry', async () => {
@@ -71,6 +72,7 @@ test('a Wallet is shown with its name, type, balance and Opening Balance entry',
         date: '2026-01-31',
         sourceType: 'WalletOpening',
         change: 50000,
+        counterpart: null,
       },
     ],
   });
@@ -153,4 +155,29 @@ test('a Wallet that does not exist is not shown', async () => {
   const { repositories } = await setUp();
 
   expect(getWallet(repositories, WalletIdSchema.parse(99))).toBeNull();
+});
+
+test('a Transfer entry names the other Wallet and which way the money went', async () => {
+  const { repositories, unitOfWork, open } = await setUp();
+  const cash = open({ openingBalance: money(1000) });
+  const card = open({ name: 'Visa', walletType: 'CreditCard', openingBalance: money(500) });
+  transferMoney(
+    unitOfWork,
+    {
+      fromWalletId: cash,
+      toWalletId: card,
+      amount: money(200),
+      fee: money(10),
+      transactionDate: date('2026-02-15'),
+    },
+    NOW,
+  );
+
+  const newest = (walletId: WalletId) => getWallet(repositories, walletId)?.entries[0];
+
+  expect(newest(cash)).toMatchObject({ change: -210, counterpart: { flow: 'to', name: 'Visa' } });
+  expect(newest(card)).toMatchObject({
+    change: -200,
+    counterpart: { flow: 'from', name: 'Cash on Hand' },
+  });
 });

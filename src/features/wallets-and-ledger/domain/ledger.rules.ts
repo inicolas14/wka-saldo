@@ -1,9 +1,9 @@
-import { absMoney, subtractMoney } from '@/shared/domain/money';
-import type { WalletId } from '@/shared/domain/ids';
+import type { TransferId, WalletId } from '@/shared/domain/ids';
+import { absMoney, addMoney, subtractMoney } from '@/shared/domain/money';
 import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
-import type { Direction, LedgerPosting } from './ledger.schema';
+import type { Direction, LedgerPosting, NewLedgerEntry } from './ledger.schema';
 import { normalBalanceFor } from './wallet.rules';
 import type { WalletType } from './wallet.schema';
 
@@ -71,5 +71,64 @@ export function walletOpeningPosting({
         accountName: 'OpeningBalanceEquity',
       },
     ],
+  };
+}
+
+export type TransferLegs = {
+  fromWalletId: WalletId;
+  toWalletId: WalletId;
+  /** What the destination Wallet receives. */
+  amount: Money;
+  fee: Money;
+};
+
+/**
+ * The entries of a Transfer: the destination gains the amount, a fee above zero goes to
+ * `TransferFee`, and the source loses the two together.
+ */
+export function transferEntries({
+  fromWalletId,
+  toWalletId,
+  amount,
+  fee,
+}: TransferLegs): NewLedgerEntry[] {
+  const feeEntries: NewLedgerEntry[] =
+    fee > 0
+      ? [{ direction: 'Debit', amount: fee, accountKind: 'Expense', accountName: 'TransferFee' }]
+      : [];
+  return [
+    { direction: 'Debit', amount, accountKind: 'Wallet', walletId: toWalletId },
+    ...feeEntries,
+    {
+      direction: 'Credit',
+      amount: addMoney(amount, fee),
+      accountKind: 'Wallet',
+      walletId: fromWalletId,
+    },
+  ];
+}
+
+type TransferEvent = TransferLegs & {
+  transferId: TransferId;
+  transactionDate: TransactionDate;
+  createdDate: string;
+  remarks?: string;
+};
+
+/** The Posting that moves a Transfer's money. */
+export function transferPosting({
+  transferId,
+  transactionDate,
+  createdDate,
+  remarks,
+  ...legs
+}: TransferEvent): LedgerPosting {
+  return {
+    transactionDate,
+    createdDate,
+    sourceType: 'Transfer',
+    sourceId: transferId,
+    remarks,
+    entries: transferEntries(legs),
   };
 }

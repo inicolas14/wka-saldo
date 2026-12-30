@@ -1,0 +1,432 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "43c1cc34-379f-43c6-bddf-faf2f38b7cc9",
+  "prevId": "a5c09e17-d305-45ce-87fa-55f5b95118bc",
+  "tables": {
+    "app_settings": {
+      "name": "app_settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency_code": {
+          "name": "currency_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "app_settings_single_row": {
+          "name": "app_settings_single_row",
+          "value": "\"app_settings\".\"id\" = 1"
+        }
+      }
+    },
+    "ledger_entry": {
+      "name": "ledger_entry",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "posting_id": {
+          "name": "posting_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_kind": {
+          "name": "account_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "wallet_id": {
+          "name": "wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "account_name": {
+          "name": "account_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ledger_entry_wallet": {
+          "name": "ledger_entry_wallet",
+          "columns": [
+            "wallet_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "ledger_entry_posting_id_ledger_posting_id_fk": {
+          "name": "ledger_entry_posting_id_ledger_posting_id_fk",
+          "tableFrom": "ledger_entry",
+          "tableTo": "ledger_posting",
+          "columnsFrom": [
+            "posting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ledger_entry_wallet_id_wallet_id_fk": {
+          "name": "ledger_entry_wallet_id_wallet_id_fk",
+          "tableFrom": "ledger_entry",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_entry_direction_known": {
+          "name": "ledger_entry_direction_known",
+          "value": "\"ledger_entry\".\"direction\" in ('Debit', 'Credit')"
+        },
+        "ledger_entry_amount_positive": {
+          "name": "ledger_entry_amount_positive",
+          "value": "\"ledger_entry\".\"amount\" > 0"
+        },
+        "ledger_entry_account_kind_known": {
+          "name": "ledger_entry_account_kind_known",
+          "value": "\"ledger_entry\".\"account_kind\" in ('Wallet', 'Income', 'Expense', 'Equity')"
+        },
+        "ledger_entry_account_name_known": {
+          "name": "ledger_entry_account_name_known",
+          "value": "\"ledger_entry\".\"account_name\" in ('Fixed', 'Variable', 'Discretionary', 'Financial', 'DebtPayment', 'Employment', 'Freelance', 'Passive', 'Liquidation', 'Windfall', 'TransferFee', 'OpeningBalanceEquity')"
+        },
+        "ledger_entry_wallet_or_account_name": {
+          "name": "ledger_entry_wallet_or_account_name",
+          "value": "(\"ledger_entry\".\"wallet_id\" is null) <> (\"ledger_entry\".\"account_name\" is null)"
+        },
+        "ledger_entry_wallet_kind": {
+          "name": "ledger_entry_wallet_kind",
+          "value": "(\"ledger_entry\".\"account_kind\" = 'Wallet') = (\"ledger_entry\".\"wallet_id\" is not null)"
+        }
+      }
+    },
+    "ledger_posting": {
+      "name": "ledger_posting",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_date": {
+          "name": "transaction_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remarks": {
+          "name": "remarks",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_date": {
+          "name": "created_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_posting_source_type_known": {
+          "name": "ledger_posting_source_type_known",
+          "value": "\"ledger_posting\".\"source_type\" in ('Inbound', 'Outbound', 'DebtPayment', 'Transfer', 'WalletOpening', 'Void')"
+        }
+      }
+    },
+    "transfer": {
+      "name": "transfer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_wallet_id": {
+          "name": "from_wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_wallet_id": {
+          "name": "to_wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fee": {
+          "name": "fee",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_date": {
+          "name": "transaction_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remarks": {
+          "name": "remarks",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_voided": {
+          "name": "is_voided",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "voided_date": {
+          "name": "voided_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision_of_id": {
+          "name": "revision_of_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "transfer_from_wallet_id_wallet_id_fk": {
+          "name": "transfer_from_wallet_id_wallet_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "from_wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transfer_to_wallet_id_wallet_id_fk": {
+          "name": "transfer_to_wallet_id_wallet_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "to_wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transfer_revision_of_id_transfer_id_fk": {
+          "name": "transfer_revision_of_id_transfer_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "transfer",
+          "columnsFrom": [
+            "revision_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transfer_amount_positive": {
+          "name": "transfer_amount_positive",
+          "value": "\"transfer\".\"amount\" > 0"
+        },
+        "transfer_fee_not_negative": {
+          "name": "transfer_fee_not_negative",
+          "value": "\"transfer\".\"fee\" >= 0"
+        },
+        "transfer_wallets_differ": {
+          "name": "transfer_wallets_differ",
+          "value": "\"transfer\".\"from_wallet_id\" <> \"transfer\".\"to_wallet_id\""
+        },
+        "transfer_is_voided_boolean": {
+          "name": "transfer_is_voided_boolean",
+          "value": "\"transfer\".\"is_voided\" in (0, 1)"
+        }
+      }
+    },
+    "wallet": {
+      "name": "wallet",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "wallet_type": {
+          "name": "wallet_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        }
+      },
+      "indexes": {
+        "wallet_active_name": {
+          "name": "wallet_active_name",
+          "columns": [
+            "name_key"
+          ],
+          "isUnique": true,
+          "where": "is_active = 1"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "wallet_type_known": {
+          "name": "wallet_type_known",
+          "value": "\"wallet\".\"wallet_type\" in ('Cash', 'BankAccount', 'EWallet', 'Other', 'CreditCard')"
+        },
+        "wallet_is_active_boolean": {
+          "name": "wallet_is_active_boolean",
+          "value": "\"wallet\".\"is_active\" in (0, 1)"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

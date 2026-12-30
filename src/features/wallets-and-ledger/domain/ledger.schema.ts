@@ -4,6 +4,8 @@ import { WalletIdSchema } from '@/shared/domain/ids';
 import { PositiveMoneySchema } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 
+export const REMARKS_MAX_LENGTH = 200;
+
 export const DirectionSchema = z.enum(['Debit', 'Credit']);
 export type Direction = z.infer<typeof DirectionSchema>;
 
@@ -70,7 +72,7 @@ export const LedgerPostingSchema = z
     createdDate: z.iso.datetime(),
     sourceType: SourceTypeSchema,
     sourceId: z.number().int().positive(),
-    remarks: z.string().max(200).optional(),
+    remarks: z.string().max(REMARKS_MAX_LENGTH).optional(),
     entries: z.array(NewLedgerEntrySchema).min(2),
   })
   .refine((posting) => isBalanced(posting.entries), 'Debits must equal credits');
