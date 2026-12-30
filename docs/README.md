@@ -51,14 +51,15 @@ Inbound Transactions are defined by the following types:
 >More information at [Inbound Transactions](modules-and-features/inbound-transactions.md).
 ## Budget & Periods
 Budget & Period Management covers how the user organizes their finances into structured time windows. A master monthly period serves as the financial container, with optional finer sub-periods for more granular tracking. Allocations define spending caps per category, and a Carry-Over Pool allows surplus from closed periods to be saved and redeployed.
-#### Period Frequency
-Period Frequency defines the supported time granularities used across Budget Periods and Sub-Periods.
+#### Period Split
+A Budget Period is always one calendar month. Its Split defines how that month is divided into Sub-Periods.
 
-| PeriodFrequency | Description                 |
-| --------------- | --------------------------- |
-| Daily           | Resets every calendar day   |
-| Weekly          | Resets every 7 days         |
-| Monthly         | Resets every calendar month |
+| PeriodSplit  | Description                                         |
+| ------------ | --------------------------------------------------- |
+| None         | The whole month, with no Sub-Periods                |
+| Weekly       | Blocks of 7 days                                    |
+| EveryFewDays | Blocks of 2 to 15 days, in a length the user picks  |
+| Daily        | One block per calendar day                          |
 >More information at [Budgets & Periods](modules-and-features/budgets-and-periods.md).
 ## Wallets & Ledger
 Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards — and money can be moved between them with a `Transfer`. The Ledger is the system of record for every movement of money, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer creates a balanced Posting of Debit/Credit entries.

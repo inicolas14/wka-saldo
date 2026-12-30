@@ -46,19 +46,19 @@ Displays the aggregate flow of money in and out during the active period.
 > **Note:** Inbound is grouped by `TransactionDate` because Inbound Transactions aren't tagged to periods. Outbound uses period tagging, not date-range filtering.
 
 #### Sub-Period Progress
-Conditional — only present when the active Budget Period contains at least one Sub-Period. Displays the allocation status for the currently active Sub-Period within the master period.
+Conditional — only present when the active Budget Period contains at least one Sub-Period. Displays the allocation status for the current Sub-Period, the one containing today's date.
 
 | Column          | Source / Calculation                                       |
 | --------------- | ------------------------------------------------------------------ |
 | SubPeriodStart  | `SubPeriod.StartDate`                                                |
 | SubPeriodEnd    | `SubPeriod.EndDate`                                                   |
-| Frequency       | `SubPeriod.Frequency`                                                 |
+| Split           | `BudgetPeriod.Split`, with `SplitDays` when it is `EveryFewDays`      |
 | Category        | `BudgetAllocation.Category` for sub-period allocations               |
 | AllocatedAmount | `BudgetAllocation.AllocatedAmount` (sub-period level)                 |
 | SpentAmount     | `BudgetAllocation.SpentAmount` (sub-period level)                     |
 | RemainingAmount | `BudgetAllocation.RemainingAmount` (sub-period level)                 |
 
-> **Note:** If the active sub-period has no allocations, only its dates and frequency are shown. If no sub-period is currently active, this component shows the most recently closed sub-period's data as a read-only historical row.
+> **Note:** If the current sub-period has no allocations, only its dates and the Split are shown.
 
 #### Active Loans Overview
 Displays all Loan records where `IsActive = true`.

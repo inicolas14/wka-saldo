@@ -133,6 +133,8 @@ The module docs leave these undecided. Each one should be answered, and the modu
 | 5 | A Financial Outbound withdrawal from the Carry-Over Pool creates a Financial Out record. Is that record tagged to a period, and so counted against its Financial allocation, or exempt from tagging? | Phase 6 |
 | 6 | Carry-Over withdrawals are not reversible, but the Financial Out record one creates can be voided. Does voiding it return the money to the pool, or should that void be blocked? | Phase 6 |
 | 7 | Transfers and wallet openings cannot be dated in the future, because balances have no date cutoff. Does the same apply to Outbound and Inbound transactions? | Phase 3 |
+| 8 | Is `IsActive` needed on a Budget Period, or can the Dashboard show the month containing today? If it goes, what do the required allocations gate? | Phase 6 |
+| 9 | `SuggestedAmount` divides a master allocation evenly across Sub-Periods, but the last block can be much shorter, such as the 31st alone after two 15-day blocks. Should the suggestion follow each block's number of days instead? | Phase 6 |
 
 ---
 
@@ -196,17 +198,23 @@ The app was then checked on Android in issue #4.
 
 **Objective:** Build the temporal backbone that Outbound transactions and allocations tag into. This must exist before Phase 3 because outbound entry needs an open period to select.
 
-**Deliverables (`features/budgets-and-periods/`):**
-- Tables: `BudgetPeriod`, `SubPeriod`, with unique Month+Year and at most one active period enforced by the database.
-- `useActivePeriodStore`, which caches the current `IsActive` Budget Period so screens don't each re-query it.
-- Create/activate a Budget Period: enforce "only one `IsActive = true`" and "no duplicate Month+Year".
-- The required-category gate (Fixed, Variable and Debt Payment must be allocated before activation) depends on Phase 6's allocations. Until then a period is saved as open but inactive, and the "Activate" action arrives in Phase 6. This does not block Phase 3, because tagging only requires a period to be open (`IsClosed = false`), not active.
-- Auto-generation of next month's period on close.
-- Sub-Period CRUD: frequency must be Weekly or Daily (never Monthly), must fall within the parent's date range, no overlap with same-frequency siblings, single frequency per master period.
-- Manual close + automatic close (a boot-time check comparing `EndDate` to now). In this phase closing only sets `IsClosed`/`IsActive`/`ClosedDate` and closes open sub-periods; the Variance Snapshot and Carry-Over deposit are wired in during Phase 6.
-- Screens: Period list/detail, Sub-Period list/detail, "Create next period" flow.
+**First ticket:** create the current month's Budget Period with no Split and see it in the Budget tab.
 
-**Definition of done:** User can create a period, add sub-periods, close a period (manually or by date rollover), and see accurate state — verified with unit tests on the creation/closing rules plus one end-to-end flow test.
+**Deliverables (`features/budgets-and-periods/`):**
+- Tables: `BudgetPeriod`, `SubPeriod`, with unique Month+Year enforced by the database. `IsActive`, its one-active-period rule and `useActivePeriodStore` wait for Phase 6, because nothing can be activated before allocations exist. Tagging only requires a period to be open, so this does not block Phase 3.
+- `domain/` rules, as pure functions of a date: the blocks of each Split, a period's label, whether it can be closed by hand, and which periods to close or create today. They follow the [Budget Period](modules-and-features/budgets-and-periods.md#budget-period) and [Sub-Period](modules-and-features/budgets-and-periods.md#sub-period) rules.
+- Creating a period by hand for the current or next month, with a Split of None, Weekly, EveryFewDays (2–15 days) or Daily, and the "Use this split next month" tick, off by default.
+- Changing the Split and the tick of an open period. A new Split replaces the Sub-Periods at once, with no confirmation. The lock once a transaction is tagged to a Sub-Period arrives in Phase 3.
+- Closing by hand during the three Late-Entry Days, after a confirmation. Closing here only sets `IsClosed` and `ClosedDate`; the Variance Snapshot and Carry-Over deposit are wired in during Phase 6.
+- Automatic closing and creation in one unit of work, run when the app opens and when it returns to the foreground. It shows no message; Phase 7 adds notifications.
+- Screens:
+  - Budget tab: a list of periods, open ones first, then closed ones, newest first. Each has one label: Current, Upcoming, "Late entries until Jan 3", or Closed. With no periods it offers "Create your first Budget Period"; after that, "Create next month" appears while next month has no period, and the same action for the current month in the rare case it has none (the user started with next month).
+  - Creation form: how the user wants to budget comes first, then the month, then the tick.
+  - Period detail: dates, label, Split and tick, and the Sub-Periods with today's marked. A period with no Split shows no blocks. The Close button appears only during Late-Entry Days. Sub-Periods have no screen of their own until Phase 3 gives them something to show.
+
+**Testing focus:** Blocks for every Split in 28-, 29-, 30- and 31-day months; the edges of the Late-Entry Days, including January 3 and 4 and the change of year; a gap of several months closing the old period and creating only the current one; no automatic creation before the user's first period; the Split copied only when ticked, including after a gap; a duplicate month rejected; closing refused before the month ends; a failed close or creation saving nothing; running the automatic check twice changing nothing the second time.
+
+**Definition of done:** User can create a period with any Split, change the Split, and close the period by hand or by date rollover, and sees accurate state throughout — verified with unit tests on the creation, closing and Split rules plus one end-to-end flow test.
 
 ---
 
@@ -221,6 +229,7 @@ The app was then checked on Android in issue #4.
 - Debt Payment entry: on save, atomically reduce the linked Loan's `Balance` by `PrincipalPaid`, decrement `RemainingTerm` by 1, set `IsActive = false` once the loan is fully settled, and post `PrincipalPaid + InterestPaid` to the Ledger as one line.
 - Fixed, Variable, Discretionary and Financial Out entry forms (`react-hook-form` + `zod` schemas per type).
 - Every form requires a Wallet and a tag to exactly one open period or sub-period, including the "TransactionDate outside period range → warn but allow" behavior. Every save posts to the Ledger through Phase 1.
+- The Split lock: once a transaction is tagged to a Sub-Period, its Budget Period's Split can no longer change.
 - Transaction list/history screens per type, and a "tag to period" picker component. Saved transactions are read-only; correcting them arrives in Phase 5.
 
 **Testing focus:** `day-due` against every row of its table (Feb non-leap, Feb leap, 30-day months, 31-day months); both interest formulas against hand-computed fixtures; Debt Payment's cascading update to Loan; wallet balance after each type, including spending on a credit card; tagging rules (exactly one of period/sub-period, closed periods unselectable, late-entry warning).
@@ -268,7 +277,7 @@ The app was then checked on Android in issue #4.
 **Deliverables (`features/budgets-and-periods/`):**
 - Tables: `BudgetAllocation` (exactly one of `BudgetPeriodId`/`SubPeriodId`, by check constraint), `PeriodVarianceSnapshot`, `CarryOverPool` (singleton row), `CarryOverEntry`.
 - Budget Allocation CRUD at master and sub-period level, enforcing: one allocation per category per period/sub-period, exactly-one-of-`BudgetPeriodId`/`SubPeriodId`, `SuggestedAmount` calculation, the warning when sub-period allocations exceed the master, and the active-loan `MonthlyPayment` sum as the Debt Payment minimum-suggested warning.
-- The "Activate" action and required-category gate deferred from Phase 2.
+- The "Activate" action, required-category gate, `IsActive` with its one-active-period rule, and `useActivePeriodStore`, all deferred from Phase 2 and subject to Open Spec Question 8.
 - Live `SpentAmount`/`RemainingAmount` computation, excluding voided records — this is what Dashboard's Category Allocation Status reads directly.
 - Period Variance Snapshot generation on close, wired into Phase 2's close flow: sub-period snapshots first, rolled up into master, immutable once written, categories with no allocation excluded.
 - Carry-Over Pool: singleton balance; Deposit entry auto-created on positive master variance at close; Withdrawal flows for Budget Deployment (raises a target allocation's `AllocatedAmount`, creating it if needed, and so `TotalBudget`) and Financial Outbound (creates a Financial Out record through Phase 3, with a Wallet; the Carry-Over entry's own `BudgetPeriodId` is null).

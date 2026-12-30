@@ -46,3 +46,25 @@ _Avoid_: Using it for the whole Posting
 
 **System Account**:
 A named account that is neither a Wallet nor a budget or income category. There are two: Transfer Fee and Opening Balance Equity.
+
+### Budgeting time
+
+**Budget Period**:
+One calendar month that the user budgets, and that spending is counted against.
+_Avoid_: Budget, cycle, master period
+
+**Split**:
+How a Budget Period is divided: not at all, into weeks, into days, or into blocks of a few days whose length the user picks.
+_Avoid_: Frequency
+
+**Sub-Period**:
+One block of a split Budget Period: a week, a day, or a few days. Blocks are counted from the 1st, so the last one can be shorter.
+_Avoid_: Calendar week, child period
+
+**Closed Budget Period**:
+A Budget Period that permanently takes no more spending. Until then it is open, and more than one can be open at once.
+_Avoid_: Locked, archived or inactive period
+
+**Late-Entry Days**:
+The first three days after a Budget Period's month ends, while it is still open for spending the user has not recorded yet.
+_Avoid_: Grace period
