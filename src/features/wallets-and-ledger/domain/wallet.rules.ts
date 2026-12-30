@@ -23,7 +23,7 @@ export function archiveWallet(
 ): Result<Wallet, WalletError> {
     if (!wallet.isActive) return err("AlreadyArchived");
     const allowsNegative = wallet.walletType === "CreditCard" && balance < 0;
-    if (balance != ZERO_MONEY && !allowsNegative) return err("HasBalance");
+    if (balance !== ZERO_MONEY && !allowsNegative) return err("HasBalance");
     return ok({ ...wallet, isActive: false });
 }
 
