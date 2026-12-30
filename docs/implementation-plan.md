@@ -12,12 +12,12 @@
 
 ## Status
 
-As of 2026-12-30. Code lives on the `dev` branch; `main` holds the documentation.
+As of 2026-12-31. Code lives on the `dev` branch; `main` holds the documentation.
 
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
-| 0 | Repo & Tooling Bootstrap | Done, except checking the app on an Android emulator or device |
-| 1 | Wallets & Ledger | In progress — design settled on 2026-12-31. Code so far is ID, money and result primitives, zod schemas, wallet rules, repository ports and the `LedgerTotals` type, all written before those decisions; no tables, and the app still shows the Expo starter screens |
+| 0 | Repo & Tooling Bootstrap | Done |
+| 1 | Wallets & Ledger | In progress — built and checked on an Android device. Open: the status bar is unreadable in the light theme (#11) |
 | 2 | Budget Periods & Sub-Periods | Not started |
 | 3 | Outbound Transactions (incl. Loans) | Not started |
 | 4 | Inbound Transactions | Not started |
