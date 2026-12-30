@@ -1,6 +1,6 @@
 import { useDatabase } from '@/providers/database-provider';
 import type { Currency } from '@/shared/domain/currency';
-import { notifySaved, useSavedData } from '@/shared/ui/saved-data';
+import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
 import { chooseCurrency } from '../application/choose-currency';
 import { getCurrency } from '../application/get-currency';
@@ -16,9 +16,5 @@ export function useCurrency(): Currency | null {
 export function useChooseCurrency() {
   const database = useDatabase();
 
-  return (code: string) => {
-    const result = chooseCurrency(createUnitOfWork(database), code);
-    if (result.ok) notifySaved();
-    return result;
-  };
+  return (code: string) => notifyIfSaved(chooseCurrency(createUnitOfWork(database), code));
 }

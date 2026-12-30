@@ -1,5 +1,5 @@
 import { useDatabase } from '@/providers/database-provider';
-import { notifySaved } from '@/shared/ui/saved-data';
+import { notifyIfSaved } from '@/shared/ui/saved-data';
 
 import { reviewTransfer } from '../application/review-transfer';
 import { transferMoney } from '../application/transfer-money';
@@ -15,10 +15,7 @@ export function useTransfer() {
 
   return {
     review: (input: CreateTransfer) => reviewTransfer(createRepositories(database), input),
-    save: (input: CreateTransfer) => {
-      const result = transferMoney(createUnitOfWork(database), input);
-      if (result.ok) notifySaved();
-      return result;
-    },
+    save: (input: CreateTransfer) =>
+      notifyIfSaved(transferMoney(createUnitOfWork(database), input)),
   };
 }
