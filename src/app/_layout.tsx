@@ -26,6 +26,7 @@ function RootStack() {
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="currency" options={{ title: 'Currency' }} />
         <Stack.Screen name="add-wallet" options={{ title: 'Add a Wallet' }} />
+        <Stack.Screen name="transfer" options={{ title: 'Transfer money' }} />
         <Stack.Screen name="wallet/[id]" options={{ title: 'Wallet' }} />
       </Stack.Protected>
       <Stack.Protected guard={!hasCurrency}>

@@ -14,10 +14,16 @@ type WalletListProps = {
   currency: Currency;
   onOpen: (id: WalletId) => void;
   onAdd: () => void;
+  onTransfer: () => void;
 };
 
-/** A card of Wallets and their balances for each type, followed by a button to add another. */
-export function WalletList({ groups, currency, onOpen, onAdd }: WalletListProps) {
+/**
+ * A card of Wallets and their balances for each type, followed by a button to add another and,
+ * when there are two or more, one to move money between them.
+ */
+export function WalletList({ groups, currency, onOpen, onAdd, onTransfer }: WalletListProps) {
+  const walletCount = groups.reduce((count, group) => count + group.wallets.length, 0);
+
   return (
     <ScrollView>
       <YStack gap={16} p={16}>
@@ -43,6 +49,11 @@ export function WalletList({ groups, currency, onOpen, onAdd }: WalletListProps)
             ))}
           </SectionCard>
         ))}
+        {walletCount >= 2 && (
+          <Button accessible onPress={onTransfer}>
+            Transfer money
+          </Button>
+        )}
         <Button onPress={onAdd}>Add a Wallet</Button>
       </YStack>
     </ScrollView>

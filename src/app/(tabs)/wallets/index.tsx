@@ -27,6 +27,7 @@ export default function WalletsScreen() {
       currency={currency}
       onOpen={(id) => router.push({ pathname: '/wallet/[id]', params: { id } })}
       onAdd={addWallet}
+      onTransfer={() => router.push('/transfer')}
     />
   );
 }

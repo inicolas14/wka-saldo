@@ -20,6 +20,14 @@ const ENTRY_DESCRIPTIONS: Record<SourceType, string> = {
   Void: 'Void',
 };
 
+const TRANSFER_DESCRIPTIONS = { to: 'Transfer to', from: 'Transfer from' };
+
+/** What an entry is, naming the other Wallet of a Transfer. */
+function describeEntry({ sourceType, counterpart }: WalletEntry): string {
+  if (sourceType !== 'Transfer' || !counterpart) return ENTRY_DESCRIPTIONS[sourceType];
+  return `${TRANSFER_DESCRIPTIONS[counterpart.flow]} ${counterpart.name}`;
+}
+
 type WalletDetailProps = { wallet: WalletWithEntries; currency: Currency };
 
 /** A Wallet's name, type and balance, above its entries in the order given. */
@@ -63,7 +71,7 @@ function EntryRow({ entry, currency }: { entry: WalletEntry; currency: Currency 
       borderColor="border-color">
       <YStack flex={1} gap={2}>
         <Text fontSize={16} color="color">
-          {ENTRY_DESCRIPTIONS[entry.sourceType]}
+          {describeEntry(entry)}
         </Text>
         <Text fontSize={14} color="color-8">
           {formatTransactionDate(entry.date)}
