@@ -1,5 +1,25 @@
+import { router } from 'expo-router';
+
+import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
+import { useWalletGroups } from '@/features/wallets-and-ledger/ui/use-wallets';
+import { WalletList } from '@/features/wallets-and-ledger/ui/wallet-list';
 import { EmptyState } from '@/shared/ui/empty-state';
 
 export default function WalletsScreen() {
-  return <EmptyState message="Wallets aren't available yet." />;
+  const currency = useCurrency();
+  const groups = useWalletGroups();
+  if (!currency) return null;
+
+  const addWallet = () => router.push('/add-wallet');
+
+  if (groups.length === 0) {
+    return (
+      <EmptyState
+        message="A Wallet is a place your money lives, such as cash on hand, a bank account or an e-wallet. Add one to see its balance here."
+        action={{ label: 'Add a Wallet', onPress: addWallet }}
+      />
+    );
+  }
+
+  return <WalletList groups={groups} currency={currency} onAdd={addWallet} />;
 }

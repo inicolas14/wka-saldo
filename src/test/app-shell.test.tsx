@@ -22,7 +22,7 @@ test('the Dashboard points to Wallets and takes the user there', async () => {
   await fireEvent.press(await screen.findByRole('button', { name: 'Go to Wallets' }));
 
   expect(screen).toHavePathname('/wallets');
-  expect(screen.getByText("Wallets aren't available yet.")).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Add a Wallet' })).toBeOnTheScreen();
 });
 
 test.each([
