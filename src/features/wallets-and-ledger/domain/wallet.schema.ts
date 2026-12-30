@@ -22,14 +22,10 @@ export const WalletSchema = z.object({
 });
 export type Wallet = z.infer<typeof WalletSchema>;
 
-/** The types a Wallet can be opened with. */
-export const OpenableWalletTypeSchema = WalletTypeSchema.exclude(["CreditCard"]);
-export type OpenableWalletType = z.infer<typeof OpenableWalletTypeSchema>;
-
 export const CreateWalletSchema = WalletSchema.pick({
     name: true,
+    walletType: true,
 }).extend({
-    walletType: OpenableWalletTypeSchema,
     openingBalance: MoneySchema.optional(),
     openingDate: TransactionDateSchema,
 });

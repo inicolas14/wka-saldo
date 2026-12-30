@@ -5,6 +5,7 @@ import { toTransactionDate } from '@/shared/lib/local-date';
 import { err, ok, type Result } from '@/shared/lib/result';
 
 import { walletOpeningPosting } from '../domain/ledger.rules';
+import { canGoBelowZero } from '../domain/wallet.rules';
 import { WalletSchema, type CreateWallet } from '../domain/wallet.schema';
 import type { UnitOfWork } from './ports';
 import { postToLedger, type PostingError } from './post-to-ledger';
@@ -18,7 +19,8 @@ export type OpenWalletError =
   | PostingError;
 
 /**
- * Adds a Wallet and posts what it already holds, both or neither, and returns the Wallet's id.
+ * Adds a Wallet and posts its Opening Balance, both or neither, and returns the Wallet's id. On a
+ * credit card the Opening Balance is the amount owed, negative when the card is overpaid.
  * `now` decides which opening dates are in the future and when the Posting was created.
  */
 export function openWallet(
@@ -28,8 +30,8 @@ export function openWallet(
 ): Result<WalletId, OpenWalletError> {
   const validName = WalletSchema.shape.name.safeParse(name);
   if (!validName.success) return err('InvalidName');
-  if (openingBalance < 0) return err('NegativeBalance');
-  if (openingBalance > MAX_AMOUNT) return err('AmountTooLarge');
+  if (openingBalance < 0 && !canGoBelowZero(walletType)) return err('NegativeBalance');
+  if (Math.abs(openingBalance) > MAX_AMOUNT) return err('AmountTooLarge');
   if (openingDate > toTransactionDate(now)) return err('FutureDate');
 
   return unitOfWork.run<WalletId, OpenWalletError>((repositories) => {
@@ -38,7 +40,8 @@ export function openWallet(
     const walletId = repositories.wallets.insert({ name: validName.data, walletType });
     const posting = walletOpeningPosting({
       walletId,
-      amountHeld: openingBalance,
+      walletType,
+      openingBalance,
       transactionDate: openingDate,
       createdDate: now.toISOString(),
     });

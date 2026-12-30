@@ -33,10 +33,14 @@ async function openWalletsTab() {
   await fireEvent.press(await screen.findByRole('button', { name: 'Go to Wallets' }));
 }
 
-async function addWallet(name: string, type: string, balance: string) {
+async function startWallet(name: string, type: string) {
   await fireEvent.press(screen.getByRole('button', { name: 'Add a Wallet' }));
   await fireEvent.changeText(screen.getByLabelText('Name'), name);
   await fireEvent.press(screen.getByRole('radio', { name: type }));
+}
+
+async function addWallet(name: string, type: string, balance: string) {
+  await startWallet(name, type);
   await fireEvent.changeText(screen.getByLabelText('Opening Balance'), balance);
   await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
 }
@@ -57,6 +61,42 @@ test('the user adds a Wallet and sees it listed with its balance', async () => {
 
   expect(screen.getByRole('heading', { name: 'Cash' })).toBeOnTheScreen();
   expect(screen.getByText('₱0.00')).toBeOnTheScreen();
+});
+
+test('the user adds a credit card by what is owed and sees "You owe"', async () => {
+  await openWalletsTab();
+  await startWallet('Visa', 'Credit card');
+
+  expect(screen.getByText('How much do you owe? (₱)')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Opening Balance')).not.toBeOnTheScreen();
+
+  await fireEvent.changeText(screen.getByLabelText('How much do you owe?'), '5000');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+
+  expect(screen.getByRole('heading', { name: 'Credit cards' })).toBeOnTheScreen();
+  expect(screen.getByText('You owe ₱5,000.00')).toBeOnTheScreen();
+});
+
+test('the user records an overpaid card and sees that the bank owes them', async () => {
+  await openWalletsTab();
+  await startWallet('Visa', 'Credit card');
+  await fireEvent.press(screen.getByRole('radio', { name: 'The bank owes me' }));
+  await fireEvent.changeText(screen.getByLabelText('How much does the bank owe you?'), '200');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+
+  expect(screen.getByText('The bank owes you ₱200.00')).toBeOnTheScreen();
+  expect(screen.queryByText(/You owe/)).not.toBeOnTheScreen();
+});
+
+test('choosing that the bank owes does not carry over to another type', async () => {
+  await openWalletsTab();
+  await startWallet('Pocket', 'Credit card');
+  await fireEvent.press(screen.getByRole('radio', { name: 'The bank owes me' }));
+  await fireEvent.press(screen.getByRole('radio', { name: 'Cash' }));
+  await fireEvent.changeText(screen.getByLabelText('Opening Balance'), '50');
+  await fireEvent.press(screen.getByRole('button', { name: 'Save' }));
+
+  expect(screen.getByText('₱50.00')).toBeOnTheScreen();
 });
 
 test('the form keeps the user on it while something is wrong', async () => {

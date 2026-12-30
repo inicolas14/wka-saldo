@@ -1,9 +1,9 @@
-import { subtractMoney } from '@/shared/domain/money';
+import { negateMoney, subtractMoney } from '@/shared/domain/money';
 import type { WalletId } from '@/shared/domain/ids';
 import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
-import type { LedgerPosting } from './ledger.schema';
+import type { Direction, LedgerPosting } from './ledger.schema';
 import { normalBalanceFor } from './wallet.rules';
 import type { WalletType } from './wallet.schema';
 
@@ -23,19 +23,31 @@ export function walletBalance(walletType: WalletType, { debit, credit }: LedgerT
 
 type WalletOpening = {
   walletId: WalletId;
-  amountHeld: Money;
+  walletType: WalletType;
+  /** What the Wallet holds, or what is owed on it for a credit card. */
+  openingBalance: Money;
   transactionDate: TransactionDate;
   createdDate: string;
 };
 
-/** The Posting that brings money held into a new Wallet, or null when it holds nothing. */
+/**
+ * The Posting that gives a new Wallet its Opening Balance, or null when the balance is zero. A
+ * negative balance posts the two entries in the opposite directions.
+ */
 export function walletOpeningPosting({
   walletId,
-  amountHeld,
+  walletType,
+  openingBalance,
   transactionDate,
   createdDate,
 }: WalletOpening): LedgerPosting | null {
-  if (amountHeld === ZERO_MONEY) return null;
+  if (openingBalance === ZERO_MONEY) return null;
+
+  const raises = openingBalance > 0;
+  const amount = raises ? openingBalance : negateMoney(openingBalance);
+  const walletDirection: Direction =
+    (normalBalanceFor(walletType) === 'Debit') === raises ? 'Debit' : 'Credit';
+  const equityDirection: Direction = walletDirection === 'Debit' ? 'Credit' : 'Debit';
 
   return {
     transactionDate,
@@ -43,10 +55,10 @@ export function walletOpeningPosting({
     sourceType: 'WalletOpening',
     sourceId: walletId,
     entries: [
-      { direction: 'Debit', amount: amountHeld, accountKind: 'Wallet', walletId },
+      { direction: walletDirection, amount, accountKind: 'Wallet', walletId },
       {
-        direction: 'Credit',
-        amount: amountHeld,
+        direction: equityDirection,
+        amount,
         accountKind: 'Equity',
         accountName: 'OpeningBalanceEquity',
       },

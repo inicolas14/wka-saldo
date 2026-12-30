@@ -1,24 +1,19 @@
 import NativeDatePicker from '@expo/ui/community/datetime-picker';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState, type ReactNode } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Pressable, ScrollView } from 'react-native';
 import { Button, Input, Text, XStack, YStack } from 'tamagui';
 import { z } from 'zod';
 
 import type { Currency } from '@/shared/domain/currency';
-import { isAmountInput, parseMoney } from '@/shared/domain/money';
+import { isAmountInput, negateMoney, parseMoney } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
 import { TransactionDateSchema, type TransactionDate } from '@/shared/domain/transaction-date';
 import { toLocalMidnight, toTransactionDate } from '@/shared/lib/local-date';
 
 import type { OpenWalletError } from '../application/open-wallet';
-import {
-  OpenableWalletTypeSchema,
-  WALLET_NAME_MAX_LENGTH,
-  type CreateWallet,
-  type OpenableWalletType,
-} from '../domain/wallet.schema';
+import { WALLET_NAME_MAX_LENGTH, WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
 import { WALLET_TYPE_LABELS } from './wallet-type-labels';
 
 const formSchema = z.object({
@@ -27,10 +22,28 @@ const formSchema = z.object({
     .trim()
     .min(1, 'Enter a name.')
     .max(WALLET_NAME_MAX_LENGTH, `Use ${WALLET_NAME_MAX_LENGTH} characters or fewer.`),
-  walletType: OpenableWalletTypeSchema,
+  walletType: WalletTypeSchema,
   openingBalance: z.string(),
+  /** Whether the bank owes the user. Read only for a credit card. */
+  overpaid: z.boolean(),
   openingDate: TransactionDateSchema,
 });
+
+const TYPE_OPTIONS = WalletTypeSchema.options.map((type) => ({
+  value: type,
+  label: WALLET_TYPE_LABELS[type].one,
+}));
+
+const OVERPAID_OPTIONS = [
+  { value: false, label: 'I owe the bank' },
+  { value: true, label: 'The bank owes me' },
+];
+
+/** What the amount field asks for, which depends on the type and on who owes whom. */
+function amountLabel(isCard: boolean, bankOwes: boolean): string {
+  if (!isCard) return 'Opening Balance';
+  return bankOwes ? 'How much does the bank owe you?' : 'How much do you owe?';
+}
 
 type FailedField = 'name' | 'openingBalance' | 'openingDate' | 'root';
 
@@ -74,14 +87,23 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
       name: '',
       walletType: 'Cash',
       openingBalance: '',
+      overpaid: false,
       openingDate: toTransactionDate(new Date()),
     },
   });
 
-  const save = handleSubmit(({ openingBalance, ...values }) => {
+  const [walletType, overpaid] = useWatch({ control, name: ['walletType', 'overpaid'] });
+  const isCard = walletType === 'CreditCard';
+  const bankOwes = isCard && overpaid;
+  const amountName = amountLabel(isCard, bankOwes);
+
+  const save = handleSubmit(({ name, walletType, openingBalance, openingDate }) => {
+    const typed = parseMoney(openingBalance, currency.decimals) ?? ZERO_MONEY;
     const result = onSubmit({
-      ...values,
-      openingBalance: parseMoney(openingBalance, currency.decimals) ?? ZERO_MONEY,
+      name,
+      walletType,
+      openingDate,
+      openingBalance: bankOwes ? negateMoney(typed) : typed,
     });
     if (result.ok) {
       onSaved();
@@ -113,19 +135,31 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
           <Controller
             control={control}
             name="walletType"
-            render={({ field }) => <TypeChoice value={field.value} onChange={field.onChange} />}
+            render={({ field }) => (
+              <Choice options={TYPE_OPTIONS} value={field.value} onChange={field.onChange} />
+            )}
           />
         </Field>
 
-        <Field
-          label={`Opening Balance (${currency.symbol})`}
-          error={errors.openingBalance?.message}>
+        {isCard && (
+          <Field label="Card balance">
+            <Controller
+              control={control}
+              name="overpaid"
+              render={({ field }) => (
+                <Choice options={OVERPAID_OPTIONS} value={field.value} onChange={field.onChange} />
+              )}
+            />
+          </Field>
+        )}
+
+        <Field label={`${amountName} (${currency.symbol})`} error={errors.openingBalance?.message}>
           <Controller
             control={control}
             name="openingBalance"
             render={({ field }) => (
               <Input
-                aria-label="Opening Balance"
+                aria-label={amountName}
                 placeholder="0"
                 keyboardType={currency.decimals === 0 ? 'number-pad' : 'decimal-pad'}
                 value={field.value}
@@ -183,23 +217,25 @@ function ErrorText({ message }: { message?: string }) {
   );
 }
 
-type TypeChoiceProps = {
-  value: OpenableWalletType;
-  onChange: (value: OpenableWalletType) => void;
+type ChoiceProps<T> = {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
 };
 
-function TypeChoice({ value, onChange }: TypeChoiceProps) {
+/** A row of radio buttons, of which the one holding `value` is checked. */
+function Choice<T extends string | boolean>({ options, value, onChange }: ChoiceProps<T>) {
   return (
     <XStack role="radiogroup" flexWrap="wrap" gap={8}>
-      {OpenableWalletTypeSchema.options.map((type) => {
-        const checked = type === value;
+      {options.map((option) => {
+        const checked = option.value === value;
         return (
           <Pressable
-            key={type}
+            key={String(option.value)}
             accessibilityRole="radio"
-            accessibilityLabel={WALLET_TYPE_LABELS[type].one}
+            accessibilityLabel={option.label}
             accessibilityState={{ checked }}
-            onPress={() => onChange(type)}>
+            onPress={() => onChange(option.value)}>
             <Text
               px={14}
               py={10}
@@ -209,7 +245,7 @@ function TypeChoice({ value, onChange }: TypeChoiceProps) {
               bg={checked ? 'color-2' : 'background'}
               fontWeight={checked ? '700' : '400'}
               color="color">
-              {WALLET_TYPE_LABELS[type].one}
+              {option.label}
             </Text>
           </Pressable>
         );

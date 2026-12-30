@@ -82,6 +82,71 @@ test('an Opening Balance posts debit Wallet, credit Opening Balance Equity', asy
   ]);
 });
 
+test('a credit card opened with an amount owed debits Opening Balance Equity, credit Wallet', async () => {
+  const { open, balances, entries } = await setUp();
+
+  const result = open({ name: 'Visa', walletType: 'CreditCard', openingBalance: money(500000) });
+
+  const walletId = result.ok ? result.value : null;
+  expect(balances()).toEqual([['Visa', 500000]]);
+  expect(entries()).toMatchObject([
+    { direction: 'Credit', amount: 500000, accountKind: 'Wallet', walletId, accountName: null },
+    {
+      direction: 'Debit',
+      amount: 500000,
+      accountKind: 'Equity',
+      walletId: null,
+      accountName: 'OpeningBalanceEquity',
+    },
+  ]);
+});
+
+test('an overpaid credit card debits the Wallet, credit Opening Balance Equity', async () => {
+  const { open, balances, entries } = await setUp();
+
+  const result = open({ name: 'Visa', walletType: 'CreditCard', openingBalance: money(-20000) });
+
+  const walletId = result.ok ? result.value : null;
+  // What the bank owes counts below zero.
+  expect(balances()).toEqual([['Visa', -20000]]);
+  expect(entries()).toMatchObject([
+    { direction: 'Debit', amount: 20000, accountKind: 'Wallet', walletId, accountName: null },
+    {
+      direction: 'Credit',
+      amount: 20000,
+      accountKind: 'Equity',
+      walletId: null,
+      accountName: 'OpeningBalanceEquity',
+    },
+  ]);
+});
+
+test.each([
+  ['nothing entered', undefined],
+  ['zero', money(0)],
+])('a credit card with %s owed creates no Posting', async (_, openingBalance) => {
+  const { open, balances, postings } = await setUp();
+
+  expect(open({ name: 'Visa', walletType: 'CreditCard', openingBalance }).ok).toBe(true);
+
+  expect(balances()).toEqual([['Visa', 0]]);
+  expect(postings()).toEqual([]);
+});
+
+test.each(['BankAccount', 'EWallet', 'Other'] as const)(
+  'a %s Wallet cannot open below zero',
+  async (walletType) => {
+    const { open, balances } = await setUp();
+
+    expect(open({ walletType, openingBalance: money(-1) })).toEqual({
+      ok: false,
+      error: 'NegativeBalance',
+    });
+
+    expect(balances()).toEqual([]);
+  },
+);
+
 test.each([
   ['an empty', undefined],
   ['a zero', money(0)],
@@ -97,6 +162,11 @@ test.each([
 test.each([
   ['a negative Opening Balance', { openingBalance: money(-1) }, 'NegativeBalance'],
   ['an Opening Balance above 1 trillion', { openingBalance: money(1e12 + 1) }, 'AmountTooLarge'],
+  [
+    'a card overpaid by more than 1 trillion',
+    { walletType: 'CreditCard' as const, openingBalance: money(-1e12 - 1) },
+    'AmountTooLarge',
+  ],
   ['an opening date after today', { openingDate: date('2026-03-16') }, 'FutureDate'],
   ['a blank name', { name: '   ' }, 'InvalidName'],
   ['a name over 50 characters', { name: 'x'.repeat(51) }, 'InvalidName'],

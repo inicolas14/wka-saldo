@@ -31,6 +31,20 @@ function spending(walletId: WalletId, amount: number): LedgerPosting {
   };
 }
 
+/** A Posting that pays `amount` of income into the Wallet. */
+function receiving(walletId: WalletId, amount: number): LedgerPosting {
+  return {
+    transactionDate: today,
+    createdDate: '2026-03-15T10:00:00.000Z',
+    sourceType: 'Inbound',
+    sourceId: 1,
+    entries: [
+      { direction: 'Debit', amount: money(amount), accountKind: 'Wallet', walletId },
+      { direction: 'Credit', amount: money(amount), accountKind: 'Income', accountName: 'Windfall' },
+    ],
+  };
+}
+
 async function setUp() {
   const database = await createTestDatabase();
   const unitOfWork = createUnitOfWork(database);
@@ -85,6 +99,25 @@ test('a credit card can be taken below zero', async () => {
     .find((wallet) => wallet.name === 'Visa');
   // What is owed on a card counts up.
   expect(card?.balance).toBe(900);
+});
+
+test('a credit card can be paid more than it owes', async () => {
+  const { unitOfWork, repositories } = await setUp();
+  const opened = openWallet(
+    unitOfWork,
+    { name: 'Visa', walletType: 'CreditCard', openingDate: today, openingBalance: money(100) },
+    new Date(2026, 2, 15),
+  );
+  if (!opened.ok) throw new Error('the card was not opened');
+
+  const posted = unitOfWork.run((inside) => postToLedger(inside, receiving(opened.value, 250)));
+
+  expect(posted.ok).toBe(true);
+
+  const card = listWallets(repositories)
+    .flatMap((group) => group.wallets)
+    .find((wallet) => wallet.name === 'Visa');
+  expect(card?.balance).toBe(-150);
 });
 
 test('an archived Wallet takes no Posting', async () => {

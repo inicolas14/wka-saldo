@@ -15,7 +15,7 @@ export default function WalletsScreen() {
   if (groups.length === 0) {
     return (
       <EmptyState
-        message="A Wallet is a place your money lives, such as cash on hand, a bank account or an e-wallet. Add one to see its balance here."
+        message="A Wallet is a place your money lives or a card you owe money on, such as cash on hand, a bank account, an e-wallet or a credit card. Add one to see its balance here."
         action={{ label: 'Add a Wallet', onPress: addWallet }}
       />
     );
