@@ -1,7 +1,9 @@
 import { findCurrency } from '@/shared/domain/currency';
 import {
+  absMoney,
   addMoney,
   formatMoney,
+  formatSignedMoney,
   isAmountInput,
   MAX_AMOUNT,
   parseMoney,
@@ -86,6 +88,10 @@ test('amounts add and subtract in smallest units', () => {
   expect(subtractMoney(money(10), money(25))).toBe(-15);
 });
 
+test('the size of an amount drops its sign', () => {
+  expect([absMoney(money(-15)), absMoney(money(15)), absMoney(money(0))]).toEqual([15, 15, 0]);
+});
+
 test.each([
   ['', 2, true],
   ['1', 2, true],
@@ -104,4 +110,13 @@ test.each([
   ['10000000000.01', 2, false],
 ])('typing "%s" with %i decimals is accepted: %s', (text, decimals, accepted) => {
   expect(isAmountInput(text, decimals)).toBe(accepted);
+});
+
+test.each([
+  [PHP, 150050, '+₱1,500.50'],
+  [PHP, -200, '−₱2.00'],
+  [JPY, -1500, '−¥1,500'],
+  [PHP, 0, '₱0.00'],
+])('a signed amount reads with + or −: %#', (currency, units, expected) => {
+  expect(formatSignedMoney(money(units), currency)).toBe(expected);
 });

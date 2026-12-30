@@ -8,6 +8,11 @@ export function toTransactionDate(instant: Date): TransactionDate {
   return TransactionDateSchema.parse(`${year}-${month}-${day}`);
 }
 
+/** The date as shown to the user, such as "Sat Jan 31 2026". */
+export function formatTransactionDate(date: TransactionDate): string {
+  return toLocalMidnight(date).toDateString();
+}
+
 /** Midnight at the start of this date on the phone's clock. */
 export function toLocalMidnight(date: TransactionDate): Date {
   const [year, month, day] = date.split('-').map(Number);

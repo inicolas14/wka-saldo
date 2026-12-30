@@ -44,6 +44,12 @@ export function formatMoney(amount: Money, currency: Currency): string {
   return `${amount < 0 ? '-' : ''}${prefix}${whole}${fraction}`;
 }
 
+/** The amount led by + when it is above zero and − when it is below, such as "−₱20.00". */
+export function formatSignedMoney(amount: Money, currency: Currency): string {
+  if (amount === ZERO_MONEY) return formatMoney(amount, currency);
+  return `${amount < 0 ? '−' : '+'}${formatMoney(absMoney(amount), currency)}`;
+}
+
 export function addMoney(first: Money, second: Money): Money {
   return MoneySchema.parse(first + second);
 }
@@ -55,4 +61,9 @@ export function subtractMoney(first: Money, second: Money): Money {
 /** The amount with its sign reversed. */
 export function negateMoney(amount: Money): Money {
   return subtractMoney(ZERO_MONEY, amount);
+}
+
+/** The amount without its sign. */
+export function absMoney(amount: Money): Money {
+  return amount < 0 ? negateMoney(amount) : amount;
 }
