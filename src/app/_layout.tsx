@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { catchUp, useCatchUpOnForeground } from '@/features/budgets-and-periods/ui/catch-up';
 import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
 import { DatabaseProvider } from '@/providers/database-provider';
 import { ThemeProvider } from '@/providers/theme-provider';
@@ -7,16 +8,20 @@ import { ThemeProvider } from '@/providers/theme-provider';
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <DatabaseProvider>
+      <DatabaseProvider onReady={catchUp}>
         <RootStack />
       </DatabaseProvider>
     </ThemeProvider>
   );
 }
 
-/** Only the currency screen is reachable until a currency is chosen; then the rest of the app is. */
+/**
+ * Only the currency screen is reachable until a currency is chosen; then the rest of the app is.
+ * The Budget Periods are caught up each time the app returns to the foreground.
+ */
 function RootStack() {
   const hasCurrency = useCurrency() !== null;
+  useCatchUpOnForeground();
 
   return (
     <Stack>

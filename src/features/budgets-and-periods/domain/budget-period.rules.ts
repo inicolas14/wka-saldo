@@ -22,11 +22,15 @@ export type PeriodLabel =
 
 export type CreatableMonth = CalendarMonth & { when: 'Current' | 'Next' };
 
+/** The calendar month this date is in. */
+export function monthOf(date: TransactionDate): CalendarMonth {
+  const day = toLocalMidnight(date);
+  return { month: day.getMonth() + 1, year: day.getFullYear() };
+}
+
 /** The month of `today` and the one after it, the only months a period can be created for. */
 export function creatableMonths(today: TransactionDate): CreatableMonth[] {
-  const date = toLocalMidnight(today);
-  const year = date.getFullYear();
-  const month = date.getMonth() + 1;
+  const { month, year } = monthOf(today);
   const next = month === 12 ? { month: 1, year: year + 1 } : { month: month + 1, year };
   return [
     { month, year, when: 'Current' },
@@ -118,6 +122,11 @@ export function lastLateEntryDay({ endDate }: PeriodDates): TransactionDate {
   return toTransactionDate(date);
 }
 
+/** Whether `today` is past the period's last Late-Entry Day. */
+export function areLateEntryDaysOver(period: PeriodDates, today: TransactionDate): boolean {
+  return today > lastLateEntryDay(period);
+}
+
 export type ClosingRefusal = 'PeriodClosed' | 'PeriodNotEnded' | 'LateEntryDaysOver';
 
 /**
@@ -130,7 +139,7 @@ export function closingRefusal(
 ): ClosingRefusal | null {
   if (period.isClosed) return 'PeriodClosed';
   if (today <= period.endDate) return 'PeriodNotEnded';
-  return today <= lastLateEntryDay(period) ? null : 'LateEntryDaysOver';
+  return areLateEntryDaysOver(period, today) ? 'LateEntryDaysOver' : null;
 }
 
 /**

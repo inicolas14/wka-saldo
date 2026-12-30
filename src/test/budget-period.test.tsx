@@ -1,8 +1,13 @@
 import { act, fireEvent } from '@testing-library/react-native';
+import { sql } from 'drizzle-orm';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, AppState, type AlertButton, type AppStateStatus } from 'react-native';
 
+import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
+import {
+  createUnitOfWork as createBudgetUnitOfWork,
+} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
 import { openDatabase } from '@/shared/infrastructure/db/client';
@@ -12,6 +17,9 @@ import { createTestDatabase } from './database';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 
+/** What the mounted app has subscribed to app state changes. */
+const appStateListeners = new Set<(state: AppStateStatus) => void>();
+
 jest.mock('@/shared/infrastructure/db/client', () => ({ openDatabase: jest.fn() }));
 
 beforeEach(async () => {
@@ -19,6 +27,12 @@ beforeEach(async () => {
   chooseCurrency(createUnitOfWork(database), 'PHP');
   jest.mocked(openDatabase).mockReturnValue(database);
   jest.useFakeTimers({ now: new Date(2026, 11, 15, 12) });
+  appStateListeners.clear();
+  jest.mocked(AppState.addEventListener).mockImplementation((type, listener) => {
+    const onChange = listener as (state: AppStateStatus) => void;
+    if (type === 'change') appStateListeners.add(onChange);
+    return { remove: () => appStateListeners.delete(onChange) };
+  });
 });
 
 afterEach(() => {
@@ -309,4 +323,82 @@ test('the user closes a period during its Late-Entry Days after confirming', asy
 
   expect(screen.getByText('Closed')).toBeOnTheScreen();
   alert.mockRestore();
+});
+
+/** Leaves the app and comes back to it. */
+const returnToApp = () =>
+  act(() => {
+    for (const state of ['background', 'active'] as const) {
+      appStateListeners.forEach((listener) => listener(state));
+    }
+  });
+
+/** Saves a ticked weekly December 2026 period before the app is opened. */
+const addWeeklyDecember = () =>
+  createBudgetPeriod(createBudgetUnitOfWork(database), {
+    month: 12,
+    year: 2026,
+    split: 'Weekly',
+    splitLength: null,
+    useSplitNextMonth: true,
+  });
+
+test('returning to the app after the month has changed shows the new period', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  addWeeklyDecember();
+  await openBudgetTab();
+
+  expect(listedMonths()).toEqual(['December 2026']);
+
+  jest.setSystemTime(new Date(2027, 0, 4, 12));
+  await returnToApp();
+
+  expect(listedMonths()).toEqual(['January 2027', 'December 2026']);
+  expect(screen.getByText('Current')).toBeOnTheScreen();
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+  expect(alert).not.toHaveBeenCalled();
+  alert.mockRestore();
+});
+
+test('an open period screen shows the period closing on return to the app', async () => {
+  addWeeklyDecember();
+  await openBudgetTab();
+  await press(/December 2026/);
+
+  jest.setSystemTime(new Date(2027, 0, 4, 12));
+  await returnToApp();
+
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+});
+
+test('months that began while the app was not running are there when it opens', async () => {
+  addWeeklyDecember();
+  jest.setSystemTime(new Date(2027, 0, 4, 12));
+
+  await openBudgetTab();
+
+  expect(listedMonths()).toEqual(['January 2027', 'December 2026']);
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+});
+
+test('the app opens normally when catching up fails, and tries again on return', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  addWeeklyDecember();
+  database.run(sql`CREATE TRIGGER refuse_periods BEFORE INSERT ON budget_period
+    BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+  jest.setSystemTime(new Date(2027, 0, 4, 12));
+
+  await openBudgetTab();
+
+  expect(listedMonths()).toEqual(['December 2026']);
+  expect(screen.getByText('Late entries until Jan 3')).toBeOnTheScreen();
+  expect(warn).toHaveBeenCalledWith('Catching up the Budget Periods failed', expect.anything());
+
+  database.run(sql`DROP TRIGGER refuse_periods`);
+  await returnToApp();
+
+  expect(listedMonths()).toEqual(['January 2027', 'December 2026']);
+  expect(screen.getByText('Closed')).toBeOnTheScreen();
+  warn.mockRestore();
 });
