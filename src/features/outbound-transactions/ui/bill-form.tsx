@@ -5,9 +5,10 @@ import { Keyboard, ScrollView } from 'react-native';
 import { Button, Input, YStack } from 'tamagui';
 import { z } from 'zod';
 
+import { monthOf } from '@/features/budgets-and-periods/domain/budget-period.rules';
 import { formatMonth } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
-import { parseMoney } from '@/shared/domain/money';
+import { parseMoney, toAmountText } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
 import { toTransactionDate } from '@/shared/lib/local-date';
 import type { Result } from '@/shared/lib/result';
@@ -16,11 +17,16 @@ import { Choice } from '@/shared/ui/choice';
 import { Field } from '@/shared/ui/form-field';
 
 import type { BillError } from '../application/add-bill';
-import { isDueDay, nextDueMonths } from '../domain/bill.rules';
-import { BILL_REPEATS, type CreateBill, type MonthsBetween } from '../domain/bill.schema';
+import { isDueDay, nextDueDate, nextDueMonths } from '../domain/bill.rules';
+import {
+  BILL_REPEATS,
+  type Bill,
+  type CreateBill,
+  type MonthsBetween,
+} from '../domain/bill.schema';
+import { NAME_REQUIRED, NAME_TAKEN } from './bill-name';
 import { BILL_REPEAT_LABELS } from './bill-repeat-labels';
 
-const NAME_REQUIRED = 'Enter a name.';
 const DUE_MONTH_REQUIRED = 'Choose the month it is next due.';
 const DUE_DAY_INVALID = 'Enter a day from 1 to 31.';
 
@@ -70,7 +76,7 @@ function describeError(error: BillError): [keyof FormValues, string] {
     case 'NameRequired':
       return ['name', NAME_REQUIRED];
     case 'NameTaken':
-      return ['name', 'An active Bill already has this name.'];
+      return ['name', NAME_TAKEN];
     case 'AmountNotPositive':
       return ['amount', 'Enter an amount above zero.'];
     case 'AmountTooLarge':
@@ -82,18 +88,44 @@ function describeError(error: BillError): [keyof FormValues, string] {
   }
 }
 
+/** The values the form starts with: those of the Bill being edited, or blank ones. */
+function startingValues(bill: Bill | undefined, currency: Currency): FormValues {
+  if (!bill) {
+    return {
+      name: '',
+      provider: '',
+      amount: '',
+      monthsBetween: 1,
+      dueMonth: null,
+      dueDay: '',
+    };
+  }
+  const { name, provider, usualAmount, monthsBetween, dueMonth, dueDay } = bill;
+  return {
+    name,
+    provider: provider ?? '',
+    amount: toAmountText(usualAmount, currency.decimals),
+    monthsBetween,
+    dueMonth:
+      dueMonth === null ? null : monthOf(nextDueDate(bill, toTransactionDate(new Date()))).month,
+    dueDay: String(dueDay),
+  };
+}
+
 type BillFormProps = {
   currency: Currency;
+  /** The Bill being edited. Without one the fields start blank. */
+  bill?: Bill;
   onSubmit: (input: CreateBill) => Result<unknown, BillError>;
   onSaved: () => void;
 };
 
 /**
- * The fields of a new Bill with a Save button. The month it is next due is asked only when it
+ * The fields of a Bill with a Save button. The month it is next due is asked only when it
  * isn't monthly, among the months that can be next for the due day typed. A refusal from
  * `onSubmit` is shown under its field, and `onSaved` is called once the Bill is saved.
  */
-export function BillForm({ currency, onSubmit, onSaved }: BillFormProps) {
+export function BillForm({ currency, bill, onSubmit, onSaved }: BillFormProps) {
   const {
     control,
     handleSubmit,
@@ -102,14 +134,7 @@ export function BillForm({ currency, onSubmit, onSaved }: BillFormProps) {
     formState: { errors },
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
-    defaultValues: {
-      name: '',
-      provider: '',
-      amount: '',
-      monthsBetween: 1,
-      dueMonth: null,
-      dueDay: '',
-    },
+    defaultValues: startingValues(bill, currency),
   });
   const [isSaved, setIsSaved] = useState(false);
   const [monthsBetween, dueDayText] = useWatch({ control, name: ['monthsBetween', 'dueDay'] });

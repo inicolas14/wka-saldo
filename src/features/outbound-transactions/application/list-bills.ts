@@ -1,4 +1,4 @@
-import { datedBill, type DatedBill } from './get-bill';
+import { datedBill, stoppedBill, type DatedBill, type StoppedBill } from './get-bill';
 import type { Repositories } from './ports';
 
 /**
@@ -14,4 +14,12 @@ export function listBills(repositories: Repositories, now: Date = new Date()): D
         first.nextDueDate.localeCompare(second.nextDueDate) ||
         first.name.localeCompare(second.name),
     );
+}
+
+/** The Stopped Bills, by name. */
+export function listStoppedBills({ bills }: Repositories): StoppedBill[] {
+  return bills
+    .listStopped()
+    .map(stoppedBill)
+    .sort((first, second) => first.name.localeCompare(second.name));
 }

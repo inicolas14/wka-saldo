@@ -8,10 +8,12 @@ import { err, ok, type Result } from '@/shared/lib/result';
 import { outboundEntries } from '../domain/outbound.rules';
 import type { CreateOutbound } from '../domain/outbound.schema';
 import type { PeriodTag } from '../domain/tagging.rules';
+import { requireBill } from './get-bill';
 import type { NewOutbound, NewTypeDetails, Repositories, UnitOfWork } from './ports';
 
 export type OutboundError =
   | 'BillRequired'
+  | 'BillStopped'
   | 'NameRequired'
   | 'TargetAssetRequired'
   | 'AssetTypeRequired'
@@ -38,6 +40,9 @@ export function recordOutbound(
   const outbound = checked.value;
 
   return unitOfWork.run<OutboundId, OutboundError>((repositories) => {
+    if (outbound.type === 'Fixed' && !requireBill(repositories, outbound.billId).isActive) {
+      return err('BillStopped');
+    }
     if (taggedPeriod(repositories, outbound.tag).isClosed) return err('PeriodClosed');
 
     const id = repositories.outbound.insert(outbound);

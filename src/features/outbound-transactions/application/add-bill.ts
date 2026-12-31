@@ -23,7 +23,7 @@ function isMonth(month: number | null): month is number {
  * The Bill to save, with its text trimmed, a blank provider left out and no due month when it is
  * monthly, or why the input is refused whatever is already saved.
  */
-function checkBill(input: CreateBill): Result<NewBill, BillError> {
+export function checkBill(input: CreateBill): Result<NewBill, BillError> {
   const { usualAmount, monthsBetween, dueMonth, dueDay } = input;
   const name = input.name.trim();
   if (!name) return err('NameRequired');

@@ -23,7 +23,7 @@ export function BillField({ bills, billId, error, onChange, onAddBill }: BillFie
       {bills.length === 0 ? (
         <YStack gap={8}>
           <Text fontSize={16} color="color">
-            You have no Bills yet. Add one to record paying it.
+            You have no Bills to pay. Add one to record paying it.
           </Text>
           <Button accessible onPress={onAddBill}>
             Add a Bill

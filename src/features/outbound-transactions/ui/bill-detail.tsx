@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { Button, Text, YStack } from 'tamagui';
 
@@ -9,28 +10,37 @@ import { formatTransactionDate } from '@/shared/lib/local-date';
 import { AmountRow } from '@/shared/ui/amount-row';
 import { DetailRow } from '@/shared/ui/detail-row';
 
-import type { DatedBill } from '../application/get-bill';
+import type { DatedBill, StoppedBill } from '../application/get-bill';
 import type { ListedOutbound } from '../application/ports';
 import { dueMonthsOfYear } from '../domain/bill.rules';
 import { BILL_REPEAT_LABELS } from './bill-repeat-labels';
 
 type BillDetailProps = {
-  bill: DatedBill;
+  bill: DatedBill | StoppedBill;
   /** The Bill's payments, newest first. */
   payments: ListedOutbound[];
   currency: Currency;
   onPay: () => void;
   onOpenPayment: (id: OutboundId) => void;
+  /** Shown under the details. */
+  actions?: ReactNode;
 };
 
 /**
- * A Bill's name above its details, whether its current due month is paid, and a button to pay it,
- * followed by its payments in the order given. A provider left empty is not shown, and the months
- * it is due in are shown only when it isn't monthly. Pressing a payment opens it.
+ * A Bill's name above its details and `actions`, followed by its payments in the order
+ * given. An active Bill also shows whether its current due month is paid, its next due date and a
+ * button to pay it; a Stopped one is marked as such. A provider left empty is not shown, and the
+ * months it is due in are shown only when it isn't monthly. Pressing a payment opens it.
  */
-export function BillDetail({ bill, payments, currency, onPay, onOpenPayment }: BillDetailProps) {
+export function BillDetail({
+  bill,
+  payments,
+  currency,
+  onPay,
+  onOpenPayment,
+  actions,
+}: BillDetailProps) {
   const { name, provider, usualAmount, monthsBetween, dueDay } = bill;
-  const { currentDueMonth, isPaid, nextDueDate } = bill;
   const dueMonths = dueMonthsOfYear(bill);
 
   return (
@@ -38,11 +48,17 @@ export function BillDetail({ bill, payments, currency, onPay, onOpenPayment }: B
       data={payments}
       keyExtractor={(payment) => String(payment.id)}
       contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
       ListHeaderComponent={
         <YStack gap={12} pb={12}>
           <Text role="heading" fontSize={22} fontWeight="700" color="color">
             {name}
           </Text>
+          {!bill.isActive && (
+            <Text fontSize={14} fontWeight="700" color="color-8">
+              Stopped
+            </Text>
+          )}
           {provider !== null && <DetailRow label="Provider" value={provider} />}
           <DetailRow label="Usual amount" value={formatMoney(usualAmount, currency)} />
           <DetailRow label="Repeats" value={BILL_REPEAT_LABELS[monthsBetween]} />
@@ -50,11 +66,19 @@ export function BillDetail({ bill, payments, currency, onPay, onOpenPayment }: B
           {dueMonths.length > 0 && (
             <DetailRow label="Due in" value={dueMonths.map(monthName).join(', ')} />
           )}
-          <DetailRow label={formatMonth(currentDueMonth)} value={isPaid ? 'Paid' : 'Not paid'} />
-          <DetailRow label="Next due" value={formatTransactionDate(nextDueDate)} />
-          <Button accessible onPress={onPay}>
-            Pay this Bill
-          </Button>
+          {bill.isActive && (
+            <>
+              <DetailRow
+                label={formatMonth(bill.currentDueMonth)}
+                value={bill.isPaid ? 'Paid' : 'Not paid'}
+              />
+              <DetailRow label="Next due" value={formatTransactionDate(bill.nextDueDate)} />
+              <Button accessible onPress={onPay}>
+                Pay this Bill
+              </Button>
+            </>
+          )}
+          {actions}
           <Text role="heading" pt={8} fontSize={18} fontWeight="700" color="color">
             Payments
           </Text>

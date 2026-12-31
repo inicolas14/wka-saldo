@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 
 import type { Database } from '@/shared/infrastructure/db/database';
 import { nameKeyOf } from '@/shared/infrastructure/db/name-key';
@@ -25,13 +25,31 @@ export function createBillRepository(database: Database): BillRepository {
         .values({ ...added, nameKey: nameKeyOf(added.name) })
         .returning({ id: bill.id })
         .get().id,
-    activeNameExists: (name) =>
+    update: ({ id, ...fields }) => {
+      database
+        .update(bill)
+        .set({ ...fields, nameKey: nameKeyOf(fields.name) })
+        .where(eq(bill.id, id))
+        .run();
+    },
+    delete: (id) => {
+      database.delete(bill).where(eq(bill.id, id)).run();
+    },
+    activeNameExists: (name, except) =>
       database
         .select({ id: bill.id })
         .from(bill)
-        .where(and(eq(bill.nameKey, nameKeyOf(name)), eq(bill.isActive, true)))
+        .where(
+          and(
+            eq(bill.nameKey, nameKeyOf(name)),
+            eq(bill.isActive, true),
+            except === undefined ? undefined : ne(bill.id, except),
+          ),
+        )
         .get() !== undefined,
     listActive: () => database.select(billColumns).from(bill).where(eq(bill.isActive, true)).all(),
+    listStopped: () =>
+      database.select(billColumns).from(bill).where(eq(bill.isActive, false)).all(),
     get: (id) => database.select(billColumns).from(bill).where(eq(bill.id, id)).get() ?? null,
   };
 }

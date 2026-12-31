@@ -80,6 +80,8 @@ export interface OutboundRepository {
   listWithin(scope: SpendingScope): ListedOutbound[];
   /** The payments of this Bill that are not voided, ordered as `list` is. */
   listForBill(billId: BillId): ListedOutbound[];
+  /** Whether any payment of this Bill is saved, voided ones included. */
+  billHasPayments(billId: BillId): boolean;
   /**
    * The totals of the transactions counted in this Budget Period that are not voided, one for each
    * tag that has any.
@@ -94,9 +96,15 @@ export type NewBill = Omit<Bill, 'id' | 'isActive'>;
 export interface BillRepository {
   /** Saves a new active Bill. Throws when an active Bill has the name, ignoring case. */
   insert(bill: NewBill): BillId;
-  /** Whether an active Bill has this name, ignoring case. */
-  activeNameExists(name: string): boolean;
+  /** Saves every field of the Bill. Throws when another active Bill has its active name. */
+  update(bill: Bill): void;
+  /** Deletes the Bill. Throws when it has payments. */
+  delete(id: BillId): void;
+  /** Whether an active Bill, other than `except` when given, has this name, ignoring case. */
+  activeNameExists(name: string, except?: BillId): boolean;
   listActive(): Bill[];
+  /** The Bills that are not active. */
+  listStopped(): Bill[];
   get(id: BillId): Bill | null;
 }
 

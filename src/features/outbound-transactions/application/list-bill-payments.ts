@@ -11,6 +11,11 @@ export function listBillPayments(
   return outbound.listForBill(billId);
 }
 
+/** Whether the Bill has any payment, voided ones included. */
+export function billHasPayments({ outbound }: Repositories, billId: BillId): boolean {
+  return outbound.billHasPayments(billId);
+}
+
 /** The dates of the Bill's payments that are not voided. */
 export function paymentDates(repositories: Repositories, billId: BillId): TransactionDate[] {
   return listBillPayments(repositories, billId).map((payment) => payment.date);

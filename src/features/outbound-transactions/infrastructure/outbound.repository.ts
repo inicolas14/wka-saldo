@@ -109,6 +109,12 @@ export function createOutboundRepository(database: Database): OutboundRepository
     list: (type) => listWhere(database, type && eq(outboundTransaction.type, type)),
     listWithin: (scope) => listWhere(database, inScope(database, scope)),
     listForBill: (billId) => listWhere(database, eq(fixedExpense.billId, billId)),
+    billHasPayments: (billId) =>
+      database
+        .select({ outboundId: fixedExpense.outboundId })
+        .from(fixedExpense)
+        .where(eq(fixedExpense.billId, billId))
+        .get() !== undefined,
     totalsByTag: (budgetPeriodId) =>
       database
         .select({

@@ -143,6 +143,8 @@ function describeError(error: OutboundError, currency: Currency): [FailedField, 
   switch (error) {
     case 'BillRequired':
       return ['billId', BILL_REQUIRED];
+    case 'BillStopped':
+      return ['billId', 'This Bill is stopped. Choose another one.'];
     case 'NameRequired':
       return ['name', NAME_REQUIRED];
     case 'TargetAssetRequired':

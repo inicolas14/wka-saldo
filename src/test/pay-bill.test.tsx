@@ -171,7 +171,7 @@ test('with no Bills, choosing Fixed offers to add one', async () => {
   await openAt('/add-transaction');
   await choose(/^Type Fixed/);
 
-  expect(screen.getByText(/You have no Bills/)).toBeOnTheScreen();
+  expect(screen.getByText(/You have no Bills to pay/)).toBeOnTheScreen();
 
   await press('Add a Bill');
   expect(screen).toHavePathname('/add-bill');
