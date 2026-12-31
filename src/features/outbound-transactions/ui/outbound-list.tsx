@@ -33,13 +33,14 @@ type OutboundListProps = {
   onFilter: (filter: TypeFilter) => void;
   onAdd: () => void;
   onOpenBills: () => void;
+  onOpenLoans: () => void;
   onOpen: (id: OutboundId) => void;
 };
 
 /**
- * Buttons to add a transaction and to open the Bills, and a choice of type, above the transactions
- * of each day, under its date, in the order given. With a type filtered and no days, a message says
- * it has none. Pressing a transaction opens it.
+ * Buttons to add a transaction and to open the Bills and the Loans, and a choice of type, above the
+ * transactions of each day, under its date, in the order given. With a type filtered and no days, a
+ * message says it has none. Pressing a transaction opens it.
  */
 export function OutboundList({
   days,
@@ -48,6 +49,7 @@ export function OutboundList({
   onFilter,
   onAdd,
   onOpenBills,
+  onOpenLoans,
   onOpen,
 }: OutboundListProps) {
   return (
@@ -61,6 +63,9 @@ export function OutboundList({
           </Button>
           <Button accessible onPress={onOpenBills}>
             Bills
+          </Button>
+          <Button accessible onPress={onOpenLoans}>
+            Loans
           </Button>
           <Choice options={FILTER_OPTIONS} value={filter} onChange={onFilter} />
         </YStack>

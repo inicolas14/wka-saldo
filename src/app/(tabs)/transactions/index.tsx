@@ -14,13 +14,17 @@ export default function TransactionsScreen() {
 
   const addTransaction = () => router.push('/add-transaction');
   const openBills = () => router.push('/bills');
+  const openLoans = () => router.push('/loans');
 
   if (filter === 'All' && days.length === 0) {
     return (
       <EmptyState
         message="Record the money you spend here. Each transaction comes out of a Wallet, or adds to what you owe on a credit card."
         action={{ label: 'Add a transaction', onPress: addTransaction }}
-        secondaryAction={{ label: 'Bills', onPress: openBills }}
+        secondaryActions={[
+          { label: 'Bills', onPress: openBills },
+          { label: 'Loans', onPress: openLoans },
+        ]}
       />
     );
   }
@@ -33,6 +37,7 @@ export default function TransactionsScreen() {
       onFilter={setFilter}
       onAdd={addTransaction}
       onOpenBills={openBills}
+      onOpenLoans={openLoans}
       onOpen={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })}
     />
   );

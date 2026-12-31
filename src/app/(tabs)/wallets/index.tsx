@@ -19,7 +19,7 @@ export default function WalletsScreen() {
       <EmptyState
         message="A Wallet is a place your money lives or a card you owe money on, such as cash on hand, a bank account, an e-wallet or a credit card. Add one to see its balance here."
         action={{ label: 'Add a Wallet', onPress: addWallet }}
-        secondaryAction={openArchived && { label: 'Archived Wallets', onPress: openArchived }}
+        secondaryActions={openArchived && [{ label: 'Archived Wallets', onPress: openArchived }]}
       />
     );
   }
