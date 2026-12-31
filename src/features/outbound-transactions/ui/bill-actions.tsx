@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
 import { Button, Text, XStack, YStack } from 'tamagui';
 
 import type { Result } from '@/shared/lib/result';
+import { confirmDelete } from '@/shared/ui/confirm-delete';
 import { ErrorText } from '@/shared/ui/form-field';
 import { NameForm } from '@/shared/ui/name-form';
 
@@ -82,21 +82,9 @@ export function BillActions({
       return;
     }
     setError(null);
-    Alert.alert(
-      `Delete ${bill.name}?`,
-      "You can't undo this.",
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            if (!onDelete().ok) setError("The Bill couldn't be deleted.");
-          },
-        },
-      ],
-      { cancelable: true },
-    );
+    confirmDelete(bill.name, () => {
+      if (!onDelete().ok) setError("The Bill couldn't be deleted.");
+    });
   };
 
   return (
