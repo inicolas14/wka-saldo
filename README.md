@@ -4,9 +4,9 @@ An offline-first, single-user budget tracking app for mobile, built with React N
 
 Saldo tracks what comes in, what goes out and where the money lives. Monthly budgets cap spending by category, and whatever is left over can be carried forward.
 
-> **Status:** early development. The project tooling is in place and Wallets & Ledger is next; none of the features below work yet. See the [implementation plan](docs/implementation-plan.md#status) for progress. Code lives on the `dev` branch; `main` holds the documentation.
+> **Status:** early development. Wallets & Ledger, Budget Periods and Outbound Transactions (including loans) are built; the other features below aren't yet. See the [implementation plan](docs/implementation-plan.md#status) for progress. Code lives on the `dev` branch; `main` holds the documentation.
 
-## Features (planned)
+## Features
 
 | Module | What it does |
 | --- | --- |
@@ -60,7 +60,7 @@ Then open the app in a [development build](https://docs.expo.dev/develop/develop
 | `bun run lint` | Lint with ESLint |
 | `bun run typecheck` | Check types with TypeScript |
 | `bun run test` | Run the Jest tests; `bun run test:watch` reruns them on change |
-| `bun run db:generate` | Generate SQL migrations from the Drizzle tables, once a module defines some |
+| `bun run db:generate` | Generate SQL migrations from the Drizzle tables |
 
 Use `bun run test`, not `bun test`, which starts Bun's own test runner instead of Jest.
 
