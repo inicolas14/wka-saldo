@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 import type { Currency } from '@/shared/domain/currency';
 import type { WalletId } from '@/shared/domain/ids';
-import { formatMoney, parseMoney } from '@/shared/domain/money';
+import { parseMoney } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { toTransactionDate } from '@/shared/lib/local-date';
@@ -16,21 +16,18 @@ import type { Result } from '@/shared/lib/result';
 import { AmountInput } from '@/shared/ui/amount-input';
 import { DateChoice } from '@/shared/ui/date-choice';
 import { ErrorText, Field } from '@/shared/ui/form-field';
-import { WalletPicker } from '@/shared/ui/wallet-picker';
+import { ChosenWalletSchema, WalletPicker } from '@/shared/ui/wallet-picker';
 
 import type { TransferReview } from '../application/review-transfer';
 import type { TransferError } from '../application/transfer-money';
 import { REMARKS_MAX_LENGTH } from '../domain/ledger.schema';
 import type { CreateTransfer } from '../domain/transfer.schema';
+import { describePostingError } from './posting-error';
 import { TransferReviewStep } from './transfer-review-step';
 
-const chosenWallet = z
-  .custom<WalletId | null>()
-  .refine((id): id is WalletId => id !== null, 'Choose a Wallet.');
-
 const formSchema = z.object({
-  fromWalletId: chosenWallet,
-  toWalletId: chosenWallet,
+  fromWalletId: ChosenWalletSchema,
+  toWalletId: ChosenWalletSchema,
   amount: z.string(),
   fee: z.string(),
   transactionDate: TransactionDateSchema,
@@ -41,11 +38,7 @@ type FailedField = keyof z.input<typeof formSchema> | 'root';
 
 /** The message for a refused Transfer, and the field it belongs under. */
 function describeError(error: TransferError, currency: Currency): [FailedField, string] {
-  if (typeof error !== 'string') {
-    if (error.type === 'ArchivedWallet') return ['root', `${error.walletName} is archived.`];
-    const shortfall = formatMoney(error.shortfall, currency);
-    return ['root', `${error.walletName} would go below zero. It is short by ${shortfall}.`];
-  }
+  if (typeof error !== 'string') return ['root', describePostingError(error, currency)];
   switch (error) {
     case 'SameWallet':
       return ['toWalletId', 'Choose a different Wallet.'];

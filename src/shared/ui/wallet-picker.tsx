@@ -1,9 +1,17 @@
 import { Text } from 'tamagui';
+import { z } from 'zod';
 
 import type { WalletId } from '@/shared/domain/ids';
 
 import { Choice } from './choice';
 import { Field } from './form-field';
+
+export const CHOOSE_WALLET_MESSAGE = 'Choose a Wallet.';
+
+/** A form field holding the picker's value, which fails while no Wallet is chosen. */
+export const ChosenWalletSchema = z
+  .custom<WalletId | null>()
+  .refine((id): id is WalletId => id !== null, CHOOSE_WALLET_MESSAGE);
 
 type WalletPickerProps = {
   label: string;
