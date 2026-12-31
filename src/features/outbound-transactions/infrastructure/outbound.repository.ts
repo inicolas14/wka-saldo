@@ -1,12 +1,14 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
 import { wallet } from '@/features/wallets-and-ledger/infrastructure/wallet.table';
-import type { OutboundId } from '@/shared/domain/ids';
+import type { BudgetPeriodId, OutboundId } from '@/shared/domain/ids';
+import type { Money } from '@/shared/domain/money.schema';
 import type { Database } from '@/shared/infrastructure/db/database';
 
 import type { NewOutbound, OutboundRepository } from '../application/ports';
+import type { SpendingScope } from '../domain/tagging.rules';
 import {
   discretionaryExpense,
   financialOut,
@@ -48,6 +50,40 @@ function insertDetails(database: Database, outboundId: OutboundId, outbound: New
   }
 }
 
+/** The listed transactions that are not voided and meet the condition, newest first. */
+function listWhere(database: Database, condition: SQL | undefined) {
+  return database
+    .select(listedColumns)
+    .from(outboundTransaction)
+    .innerJoin(wallet, eq(wallet.id, outboundTransaction.walletId))
+    .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))
+    .where(and(eq(outboundTransaction.isVoided, false), condition))
+    .orderBy(desc(outboundTransaction.transactionDate), desc(outboundTransaction.id))
+    .all();
+}
+
+/** Matches what is tagged to the Budget Period or to one of its Sub-Periods. */
+function countedIn(database: Database, budgetPeriodId: BudgetPeriodId) {
+  return or(
+    eq(outboundTransaction.budgetPeriodId, budgetPeriodId),
+    inArray(
+      outboundTransaction.subPeriodId,
+      database
+        .select({ id: subPeriod.id })
+        .from(subPeriod)
+        .where(eq(subPeriod.budgetPeriodId, budgetPeriodId)),
+    ),
+  );
+}
+
+/** Matches the transactions of this part of the spending. */
+function inScope(database: Database, { totalOf, tag }: SpendingScope) {
+  if (totalOf !== undefined) return countedIn(database, totalOf);
+  return tag.budgetPeriodId === undefined
+    ? eq(outboundTransaction.subPeriodId, tag.subPeriodId)
+    : eq(outboundTransaction.budgetPeriodId, tag.budgetPeriodId);
+}
+
 export function createOutboundRepository(database: Database): OutboundRepository {
   return {
     insert: (outbound) => {
@@ -61,19 +97,19 @@ export function createOutboundRepository(database: Database): OutboundRepository
       insertDetails(database, id, outbound);
       return id;
     },
-    list: (type) =>
+    list: (type) => listWhere(database, type && eq(outboundTransaction.type, type)),
+    listWithin: (scope) => listWhere(database, inScope(database, scope)),
+    totalsByTag: (budgetPeriodId) =>
       database
-        .select(listedColumns)
+        .select({
+          subPeriodId: outboundTransaction.subPeriodId,
+          total: sql<Money>`sum(${outboundTransaction.amount})`,
+        })
         .from(outboundTransaction)
-        .innerJoin(wallet, eq(wallet.id, outboundTransaction.walletId))
-        .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))
         .where(
-          and(
-            eq(outboundTransaction.isVoided, false),
-            type && eq(outboundTransaction.type, type),
-          ),
+          and(eq(outboundTransaction.isVoided, false), countedIn(database, budgetPeriodId)),
         )
-        .orderBy(desc(outboundTransaction.transactionDate), desc(outboundTransaction.id))
+        .groupBy(outboundTransaction.subPeriodId)
         .all(),
     get: (id) =>
       database

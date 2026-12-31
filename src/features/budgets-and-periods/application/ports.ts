@@ -1,5 +1,6 @@
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
 import type { BudgetPeriodId, SubPeriodId } from '@/shared/domain/ids';
+import type { Money } from '@/shared/domain/money.schema';
 
 import type {
   BudgetPeriod,
@@ -50,6 +51,16 @@ export interface SubPeriodTagRepository {
 
 /** The repositories needed to tell whether a period's split is locked. */
 export type SplitLockRepositories = Repositories & { subPeriodTags: SubPeriodTagRepository };
+
+/** What a Budget Period has spent. */
+export type PeriodSpending = {
+  /** Everything counted in the Budget Period, its Sub-Periods included. */
+  total: Money;
+  /** What is tagged to the whole month. */
+  wholeMonth: Money;
+  /** What is tagged to each Sub-Period of the period, zero when nothing is. */
+  subPeriods: ReadonlyMap<SubPeriodId, Money>;
+};
 
 export type UnitOfWork = SharedUnitOfWork<Repositories>;
 

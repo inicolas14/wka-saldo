@@ -46,3 +46,11 @@ export function findTag(periods: TaggablePeriod[], tag: PeriodTag): TaggedPeriod
 export function taggedDates({ period, subPeriod }: TaggedPeriod): PeriodDates {
   return subPeriod ?? period;
 }
+
+/**
+ * A part of the spending: everything counted in a Budget Period, its Sub-Periods included, or
+ * only what has exactly this tag.
+ */
+export type SpendingScope =
+  | { totalOf: BudgetPeriodId; tag?: never }
+  | { tag: PeriodTag; totalOf?: never };

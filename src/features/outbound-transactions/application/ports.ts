@@ -5,12 +5,12 @@ import type {
 } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { Repositories as WalletRepositories } from '@/features/wallets-and-ledger/application/ports';
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
-import type { OutboundId, WalletId } from '@/shared/domain/ids';
+import type { BudgetPeriodId, OutboundId, SubPeriodId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
 import type { AssetType, OutboundType } from '../domain/outbound.schema';
-import type { PeriodTag } from '../domain/tagging.rules';
+import type { PeriodTag, SpendingScope } from '../domain/tagging.rules';
 
 type NewSharedFields = {
   amount: Money;
@@ -54,6 +54,12 @@ export type OutboundDetails = ListedOutbound & {
   assetType: AssetType | null;
 };
 
+/**
+ * What was spent under one tag of a Budget Period: a Sub-Period, or the whole month when
+ * `subPeriodId` is null.
+ */
+export type TagTotal = { subPeriodId: SubPeriodId | null; total: Money };
+
 export interface OutboundRepository {
   /** Saves a transaction that is not voided, with the details of its type. */
   insert(outbound: NewOutbound): OutboundId;
@@ -62,6 +68,13 @@ export interface OutboundRepository {
    * the transactions of that type.
    */
   list(type?: OutboundType): ListedOutbound[];
+  /** The transactions of this part of the spending that are not voided, ordered as `list` is. */
+  listWithin(scope: SpendingScope): ListedOutbound[];
+  /**
+   * The totals of the transactions counted in this Budget Period that are not voided, one for each
+   * tag that has any.
+   */
+  totalsByTag(budgetPeriodId: BudgetPeriodId): TagTotal[];
   get(id: OutboundId): OutboundDetails | null;
 }
 
