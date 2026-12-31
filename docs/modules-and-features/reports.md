@@ -144,12 +144,12 @@ Provides a full payment history for a single loan, reconstructed from its record
 
 | Column              | Source / Calculation                                                                          |
 | ------------------- | ------------------------------------------------------------------------------------------------------ |
-| InstallmentNo       | `DebtPayment.InstallmentNo`                                                                                |
+| InstallmentNo       | `DebtPayment.InstallmentNo`; shown as "Extra" for an Extra Payment                                          |
 | TransactionDate     | `DebtPayment.TransactionDate`                                                                                |
 | PrincipalPaid       | `DebtPayment.PrincipalPaid`                                                                                    |
 | InterestPaid        | `DebtPayment.InterestPaid`                                                                                        |
 | TotalPayment        | `PrincipalPaid + InterestPaid`                                                                                       |
-| BalanceAfterPayment | Calculated — running balance: `Loan.Principal` minus the cumulative `PrincipalPaid` up to and including this row |
+| BalanceAfterPayment | Calculated — running balance: `Loan.StartingBalance` minus the cumulative `PrincipalPaid` up to and including this row |
 
 **Totals Row**
 
@@ -162,7 +162,8 @@ Provides a full payment history for a single loan, reconstructed from its record
 | RemainingTerm      | `Loan.RemainingTerm`                                                  |
 
 **Rules**
-- Results are ordered by `InstallmentNo` ascending. `BalanceAfterPayment` is computed at report-time, not read from a stored field.
+- Results are ordered by `TransactionDate`, then Id, ascending. Voided payments are excluded. `BalanceAfterPayment` is computed at report-time, not read from a stored field.
+- For a Loan added partway, payments made before it was added are not listed; the header shows how many there were and the principal owed at that point.
 - If the loan has no recorded Debt Payments, the installment table returns empty and only the Loan header fields are shown.
 
 #### Period Variance History

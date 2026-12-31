@@ -57,8 +57,8 @@ These apply to every phase below; they come from [`docs/README.md`](README.md) a
 - Wallets other than credit cards can never go below zero, whatever kind of record moves the money.
 - Ledger rows are append-only, enforced by database triggers. Inbound, Outbound, Debt Payment and Transfer records are never edited or deleted in place; they are only voided and optionally recreated.
 - Every calculation that sums Inbound/Outbound amounts excludes records where `IsVoided = true`.
-- Wallet balances, `SpentAmount`, `RemainingAmount`, `SuggestedAmount`, `TotalBudget` and the Carry-Over `TotalBalance` are computed by query, never stored.
-- `DayDue` (1–31) resolution for Loans and Fixed Expenses always follows the table in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — implement this once as a shared date utility (Phase 3) and reuse it everywhere (Loans, Fixed Expenses, Notifications, Dashboard).
+- Wallet balances, `SpentAmount`, `RemainingAmount`, `SuggestedAmount`, `TotalBudget`, the Carry-Over `TotalBalance` and a Loan's `Balance`, `RemainingTerm` and `IsActive` are computed by query, never stored.
+- `DayDue` (1–31) resolution for Loans and Bills always follows the table in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — implement this once as a shared date utility (Phase 3) and reuse it everywhere (Loans, Bills, Notifications, Dashboard).
 
 ## Code Layout
 
@@ -115,7 +115,7 @@ Phase 10  Hardening & Release Prep
 - **Budget Periods come before Outbound** because [Transaction Tagging](modules-and-features/budgets-and-periods.md#transaction-tagging) requires an open period to exist.
 - **Corrections come right after both transaction types.** Void works the same way for all of them, and Phase 6's sums can then be tested against real voided records. The void columns themselves are created with each table, so no later migration is needed.
 - **Allocations, Variance and Carry-Over come after transactions** because they read tagged Outbound records and write into Budget Periods.
-- **Notifications come after Phase 6** because the due-date types need real Fixed Expense and Loan records, and the close-time types fire off the Variance Snapshot.
+- **Notifications come after Phase 6** because the due-date types need real Bill and Loan records, and the close-time types fire off the Variance Snapshot.
 - **Dashboard and Reports are last** because they are pure read/aggregation layers with no logic of their own.
 
 ---
@@ -126,15 +126,17 @@ The module docs leave these undecided. Each one should be answered, and the modu
 
 | # | Question | Needed by |
 | - | -------- | --------- |
-| 1 | The Outbound and Debt Payment field tables have no period columns, but Transaction Tagging requires a link to exactly one Budget Period or Sub-Period. This plan assumes nullable `BudgetPeriodId` and `SubPeriodId` on both. | Phase 3 |
-| 2 | Fixed Expenses are single transactions, yet due-date notifications and Upcoming Obligations treat them as recurring bills, including bills not yet logged this month. Is there a separate recurring-bill record, or is the bill inferred from the latest transaction? | Phase 3 |
+| 1 | **Settled:** yes, with exactly one set. ~~The Outbound and Debt Payment field tables have no period columns, but Transaction Tagging requires a link to exactly one Budget Period or Sub-Period. This plan assumes nullable `BudgetPeriodId` and `SubPeriodId` on both.~~ | Phase 3 |
+| 2 | **Settled:** a separate Bill record, and each Fixed Expense is a payment of one. ~~Fixed Expenses are single transactions, yet due-date notifications and Upcoming Obligations treat them as recurring bills, including bills not yet logged this month. Is there a separate recurring-bill record, or is the bill inferred from the latest transaction?~~ | Phase 3 |
 | 3 | **Settled:** a card opening records the amount owed. ~~The opening posting debits the Wallet. For a `CreditCard` (credit-normal) that records money in the user's favor, not an amount owed. Should a card's opening balance post the other way round?~~ | Phase 1 |
 | 4 | **Settled:** no, for every wallet type. ~~Can a wallet with a non-zero balance be archived? The spec doesn't say; the current code on `dev` refuses, except for a credit card with a negative balance.~~ | Phase 1 |
 | 5 | A Financial Outbound withdrawal from the Carry-Over Pool creates a Financial Out record. Is that record tagged to a period, and so counted against its Financial allocation, or exempt from tagging? | Phase 6 |
 | 6 | Carry-Over withdrawals are not reversible, but the Financial Out record one creates can be voided. Does voiding it return the money to the pool, or should that void be blocked? | Phase 6 |
-| 7 | Transfers and wallet openings cannot be dated in the future, because balances have no date cutoff. Does the same apply to Outbound and Inbound transactions? | Phase 3 |
+| 7 | **Settled:** yes, for both. ~~Transfers and wallet openings cannot be dated in the future, because balances have no date cutoff. Does the same apply to Outbound and Inbound transactions?~~ | Phase 3 |
 | 8 | Is `IsActive` needed on a Budget Period, or can the Dashboard show the month containing today? If it goes, what do the required allocations gate? | Phase 6 |
 | 9 | `SuggestedAmount` divides a master allocation evenly across Sub-Periods, but the last block can be much shorter, such as the 31st alone after two 15-day blocks. Should the suggestion follow each block's number of days instead? | Phase 6 |
+| 10 | Money borrowed in cash really does enter a Wallet, but adding a Loan moves no money and no Inbound type fits, because it is not income. How is it recorded? | Phase 4 |
+| 11 | Is 7 days enough notice for a Bill that is due once a year, or should Bills that are not monthly be announced earlier? | Phase 7 |
 
 ---
 
@@ -220,21 +222,30 @@ The app was then checked on Android in issue #4.
 
 ## Phase 3: Outbound Transactions (incl. Loans)
 
-**Objective:** Implement all payable capture, including the amortization math, since Debt Payment and Fixed Expense DayDue values feed Phase 7 (Notifications) and Phase 8 (Dashboard obligations).
+**Objective:** Implement all payable capture, including the amortization math, since Loan and Bill due dates feed Phase 7 (Notifications) and Phase 8 (Dashboard obligations). The rules are in [outbound-transactions.md](modules-and-features/outbound-transactions.md) and [Transaction Tagging](modules-and-features/budgets-and-periods.md#transaction-tagging).
+
+**First ticket:** record a Variable Expense against a whole month and see it in the Transactions tab. Next come Discretionary and Financial Out; Sub-Period tags with the Split lock and spending totals; Bills with Fixed Expenses; Loans; Debt Payments; and last the Android check.
 
 **Deliverables (`features/outbound-transactions/`):**
-- Tables: the base outbound table, `Loan`, `DebtPayment`, `FixedExpense`, `VariableExpense`, `DiscretionaryExpense`, `FinancialOut`. The base table and `DebtPayment` each carry `WalletId`, the period link and the void fields; Debt Payment does not inherit the base structure.
+- Tables: the base outbound table, `Bill`, `Loan`, `DebtPayment`, `FixedExpense`, `VariableExpense`, `DiscretionaryExpense`, `FinancialOut`. The base table and `DebtPayment` each carry `WalletId`, `BudgetPeriodId`, `SubPeriodId` and the void fields, with a check constraint that exactly one of the two period columns is set. Debt Payment does not inherit the base structure.
 - `shared/lib/day-due` — implements the DayDue 29–31 resolution table once.
-- Loan CRUD with both interest calculations (`AddOn`, `ReducingBalance`) per the formulas in [outbound-transactions.md](modules-and-features/outbound-transactions.md#loans) — `MonthlyPayment` computed as a derived field, recalculated on edit. Loan records can be edited directly; they are outside the void/recreate rules.
-- Debt Payment entry: on save, atomically reduce the linked Loan's `Balance` by `PrincipalPaid`, decrement `RemainingTerm` by 1, set `IsActive = false` once the loan is fully settled, and post `PrincipalPaid + InterestPaid` to the Ledger as one line.
-- Fixed, Variable, Discretionary and Financial Out entry forms (`react-hook-form` + `zod` schemas per type).
-- Every form requires a Wallet and a tag to exactly one open period or sub-period, including the "TransactionDate outside period range → warn but allow" behavior. Every save posts to the Ledger through Phase 1.
+- Saving any Outbound Transaction writes its record and its Posting in one unit of work that combines the Wallet and Budget Period repositories. It refuses a future date, a closed period, an archived Wallet and going below zero.
+- One entry form (`react-hook-form` + `zod`) with the type at the top and nothing preselected. Changing the type keeps the amount, Wallet, date and period. There is no review step: the form shows what the Wallet will have left and warns when the date is outside the period. With no open Budget Period, it offers to create one.
+- A "tag to period" picker that preselects from the date and offers both the whole month and its Sub-Periods.
+- Bills: add, edit, stop, start again, and delete when never paid. They repeat every 1, 3, 6 or 12 months, and each shows its next due date and whether that one is paid.
+- Loans: add (including partway through), edit, and delete when never paid, with both interest calculations (`AddOn`, `ReducingBalance`), a rate per month or per year, and a monthly payment the user can replace. `Balance`, `RemainingTerm`, `MonthlyPayment` and `IsActive` are computed. Settled Loans are listed separately.
+- Debt Payments: suggested principal and interest that the user can edit, and an "Extra payment" tick. They post `PrincipalPaid + InterestPaid` to the Ledger as one line.
 - The Split lock: once a transaction is tagged to a Sub-Period, its Budget Period's Split can no longer change.
-- Transaction list/history screens per type, and a "tag to period" picker component. Saved transactions are read-only; correcting them arrives in Phase 5.
+- Screens:
+  - Transactions tab: one list, newest first and grouped by date, with a filter by type and an Add button. Transfers are not in it. Bills and Loans open from this tab.
+  - A read-only detail screen for each transaction. Correcting them arrives in Phase 5.
+  - Bill and Loan lists and details, each with its payments and a button that opens the form with that Bill or Loan chosen. The form offers to add one when there is none.
+  - Budget Period detail: total spent, whole-month spending on its own line, and the total for each Sub-Period, each opening its list of transactions.
+  - Wallet detail: entries show the transaction's name and open it.
 
-**Testing focus:** `day-due` against every row of its table (Feb non-leap, Feb leap, 30-day months, 31-day months); both interest formulas against hand-computed fixtures; Debt Payment's cascading update to Loan; wallet balance after each type, including spending on a credit card; tagging rules (exactly one of period/sub-period, closed periods unselectable, late-entry warning).
+**Testing focus:** `day-due` against every row of its table (Feb non-leap, Feb leap, 30-day months, 31-day months); both interest formulas against hand-computed fixtures, including zero interest, a yearly rate and a Loan added partway; a Loan's balance, remaining payments and installment numbers after Installments, Extra Payments, a late entry and the last payment; the due month a payment covers, for every repeat choice, including ties and the change of year; wallet balance after each type, including spending on a credit card; tagging rules (exactly one of period/sub-period, preselection, closed periods refused, out-of-range warning); the Split lock; a failed posting saving nothing.
 
-**Definition of done:** All five Outbound types plus Loans are enterable, tagged and listed; each save reduces the chosen wallet (or raises what a credit card owes) by the right amount; loan math is verified against known-good numbers for both interest types.
+**Definition of done:** All five Outbound types plus Bills and Loans are enterable, tagged and listed; each save reduces the chosen wallet (or raises what a credit card owes) by the right amount; loan math is verified against known-good numbers for both interest types.
 
 ---
 
@@ -260,7 +271,7 @@ The app was then checked on Android in issue #4.
 - Void use case, per [transaction-corrections.md](modules-and-features/transaction-corrections.md): set the void fields and create a reversing `LedgerPosting` with every leg's `Direction` flipped. Its `SourceType` is `Void` and its `SourceId` is the original **LedgerPosting's** Id, not the transaction record's.
 - Voiding rules: a record can only be voided once, voiding is permanent, and Outbound or Debt Payment records tagged to a closed period or sub-period cannot be voided. A void is also blocked if it would take a non-card wallet below zero or if it touches an archived wallet.
 - Opening balance correction: reverse the opening posting and post a corrected one.
-- Voiding a Debt Payment also reverses its effect on the Loan: restore `Balance`, add 1 to `RemainingTerm`, and reactivate the Loan if this payment had settled it.
+- Voiding a Debt Payment or Fixed Expense needs no extra write: the Loan's figures and the Bill's paid state are computed from non-voided payments.
 - Edit flow as Void + Recreate: prefill the original form, void the original, and save the replacement with `RevisionOfId` set. Both steps run in one SQLite transaction.
 - Void and Edit actions on every transaction detail screen, with voided records and revision links visible in history.
 
@@ -292,13 +303,13 @@ The app was then checked on Android in issue #4.
 
 ## Phase 7: Notifications
 
-**Objective:** Wire the five notification types now that their triggers (period close + variance from Phase 6, Loan/Fixed Expense DayDue from Phase 3) exist and produce real data.
+**Objective:** Wire the five notification types now that their triggers (period close + variance from Phase 6, Loan and Bill due dates from Phase 3) exist and produce real data.
 
 **Deliverables (`features/notifications/`):**
 - Table: `Notification`.
 - Close-time notifications (`PeriodSurplus`, `PeriodDeficit`, `CategoryDeficit`) generated immediately after Phase 6's Variance Snapshot write, in the same transaction/flow.
-- Daily due-date evaluation (`UpcomingFixedDue`, `UpcomingLoanPaymentDue`) as an app-boot/foreground check (no push, so this can't run truly in the background — evaluate on app open, using `day-due` from Phase 3) with the `[today+1, today+7]` window. A notification is suppressed while an unread one exists for the same `(EntityType, EntityId, Month, Year)`.
-- Voided Fixed Expenses never trigger a due-date notification.
+- Daily due-date evaluation (`UpcomingFixedDue`, `UpcomingLoanPaymentDue`) as an app-boot/foreground check (no push, so this can't run truly in the background — evaluate on app open, using `day-due` from Phase 3) with the `[today+1, today+7]` window. A due date that is already paid is skipped. A notification is suppressed while an unread one exists for the same `(EntityType, EntityId, Month, Year)`.
+- Stopped Bills and Settled Loans never trigger a due-date notification, and a voided payment does not count as paid.
 - Notification list screen, mark-as-read (one-way), unread badge backed by a `useNotificationBadgeStore` (unread count).
 
 **Testing focus:** Trigger conditions for each of the five types against fixture data; duplicate suppression across month boundaries; DayDue-window edge cases (due today excluded, due in exactly 7 days included, window crossing into next month).
@@ -315,7 +326,7 @@ The app was then checked on Android in issue #4.
 - All nine components, per [dashboard.md](modules-and-features/dashboard.md): Period Summary, Category Allocation Status, Cash Flow Summary, Sub-Period Progress (conditional), Active Loans Overview, Wallet Balances (with `TotalNetWorth`), Upcoming Obligations, Carry-Over Pool Snapshot, Recent Transactions — including the "no active period → empty state" rule.
 - One dashboard query module in `application/` so screens stay presentation-only and the aggregation logic is independently testable.
 
-**Testing focus:** Each component's calculation against fixture data (e.g., `DaysRemaining` floor-to-zero, net worth subtracting credit card balances, Upcoming Obligations excluding already-passed DayDue, Recent Transactions merging Inbound+Outbound correctly including Debt Payment's derived Name/Amount, voided records excluded).
+**Testing focus:** Each component's calculation against fixture data (e.g., `DaysRemaining` floor-to-zero, net worth subtracting credit card balances, Upcoming Obligations across a month's end and excluding paid ones, Recent Transactions merging Inbound+Outbound correctly including Debt Payment's derived Name/Amount, voided records excluded).
 
 **Definition of done:** With seeded fixture data spanning an active period, sub-periods, wallets, loans, voided records and carry-over history, every Dashboard component renders values matching hand-computed expectations.
 

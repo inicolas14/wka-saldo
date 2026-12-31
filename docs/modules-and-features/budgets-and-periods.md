@@ -99,8 +99,8 @@ The following categories must have a master-level allocation before a Budget Per
 
 | Category     | Reason                                              |
 | ------------ | ---------------------------------------------------------- |
-| Fixed        | Predictable bills that must always be accounted for         |
-| Variable     | Essential spending that always occurs                       |
+| Fixed        | Bills that must always be accounted for         |
+| Variable     | Regular spending that always occurs                         |
 | Debt Payment | Active loans generate mandatory monthly obligations          |
 
 Discretionary and Financial are optional and may be allocated at the user's discretion.
@@ -114,12 +114,14 @@ Discretionary and Financial are optional and may be allocated at the user's disc
 - If `ResetsEachCycle = true`, the sub-period allocation tracks independently and going over in one sub-period does not affect the next. If `false`, `SpentAmount` is cumulative across all sub-periods and measured against the master allocation only.
 
 #### Transaction Tagging
-Transaction Tagging is the mechanism by which a logged transaction is associated to a Budget Period or Sub-Period. The user manually selects the period at the time of logging — the system does not auto-assign based on date.
+Transaction Tagging is the mechanism by which a logged transaction is associated to a Budget Period or Sub-Period. The form suggests a period from the transaction's date, and the user can choose another.
 
 **Tagging Rules**
-- A transaction must be tagged to exactly one period — either a master Budget Period or a Sub-Period, never both.
+- A transaction must be tagged to exactly one period — either a master Budget Period or a Sub-Period, never both. In a split month both are allowed, so rent can count against the whole month instead of its first week.
 - Only open (`IsClosed = false`) Budget Periods, and the Sub-Periods of open Budget Periods, are selectable at the time of logging.
-- The first transaction tagged to a Sub-Period locks the Split of its Budget Period.
+- The form preselects the open period containing `TransactionDate`: the Sub-Period when the month is split, otherwise the Budget Period. It follows the date until the user picks a period, then stays put. If no open period contains the date, nothing is preselected and the user must choose.
+- With no open Budget Period, no Outbound Transaction can be recorded until the user creates one.
+- The first transaction tagged to a Sub-Period locks the Split of its Budget Period, and still does after it is voided. Transactions tagged to the whole month do not lock it.
 - If a transaction's `TransactionDate` falls outside the selected period's date range, the system warns the user but still allows it, to accommodate late entries or corrections.
 - Once a period is closed, transactions already tagged to it become read-only and cannot be re-tagged.
 

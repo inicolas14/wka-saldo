@@ -28,9 +28,9 @@ Outbound Transactions are defined by the following types:
 
 | Outbound Type | Description               |
 | ------------- | ------------------------- |
-| Fixed         | Predictable Monthly Bills |
-| Variable      | Essential but fluctuating |
-| Discretionary | Lifestyle/Wants           |
+| Fixed         | Payments of a Bill        |
+| Variable      | Regular but fluctuating   |
+| Discretionary | Occasional wants          |
 | Financial     | Assets/Investments        |
 | Debt Payment  | Loan Payments             |
 >More information at [Outbound Transactions](modules-and-features/outbound-transactions.md).
@@ -88,8 +88,8 @@ The system has a set of defined notification type alongside the condition that r
 | PeriodSurplus          | A Budget Period closes with a master-level total Variance > 0                |
 | PeriodDeficit          | A Budget Period closes with a master-level total Variance < 0                |
 | CategoryDeficit        | A Budget Period closes and one or more individual category Variances are < 0 |
-| UpcomingFixedDue       | A Fixed expense's `DayDue` falls within the next 7 calendar days             |
-| UpcomingLoanPaymentDue | An active Loan's `DayDue` falls within the next 7 calendar days              |
+| UpcomingFixedDue       | An unpaid Bill is due within the next 7 calendar days                        |
+| UpcomingLoanPaymentDue | An unpaid Installment of an active Loan is due within the next 7 calendar days |
 >More information at [Notifications](modules-and-features/notifications.md).
 ## Dashboard
 The Dashboard provides a real-time snapshot of the user's financial health for the currently active Budget Period. All data views on the Dashboard are read-only and derived from live computed values — no mutations are performed through Dashboard queries.

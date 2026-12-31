@@ -28,7 +28,7 @@ A Wallet is a user-managed store of money. Every Inbound Transaction, Outbound T
 | Other      | Debit          | Any other asset storage that doesn't fit the above                  |
 | CreditCard | Credit         | A liability, not an asset — the balance represents money owed, not money held |
 
-> **Note:** `NormalBalance` is a fixed lookup by `WalletType`, never supplied directly — the same "derived, not caller-set" treatment as `Loan.MonthlyPayment` or an Outbound subtype's `Type`.
+> **Note:** `NormalBalance` is a fixed lookup by `WalletType`, never supplied directly — the same "derived, not caller-set" treatment as `Loan.Balance` or an Outbound subtype's `Type`.
 
 **Rules**
 - **Names:** no two active Wallets can share a name, ignoring case. An archived Wallet's name can be reused.
