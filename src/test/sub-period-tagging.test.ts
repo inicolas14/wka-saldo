@@ -1,5 +1,8 @@
+import { changeSplit } from '@/features/budgets-and-periods/application/change-split';
 import { closeBudgetPeriod } from '@/features/budgets-and-periods/application/close-budget-period';
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
+import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
+import { setUseSplitNextMonth } from '@/features/budgets-and-periods/application/set-use-split-next-month';
 import type { SplitChoice } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import { getOutbound } from '@/features/outbound-transactions/application/get-outbound';
 import { listOpenPeriods } from '@/features/outbound-transactions/application/list-open-periods';
@@ -72,7 +75,10 @@ async function setUp(choice: SplitChoice = WEEKLY) {
     );
   const suggest = (day: string) => suggestedTag(listOpenPeriods(repositories), date(day));
 
-  return { database, unitOfWork, repositories, march, block, record, suggest };
+  const change = (to: SplitChoice) => changeSplit(unitOfWork, march, to);
+  const period = () => getBudgetPeriod(repositories, march, NOW)!;
+
+  return { database, unitOfWork, repositories, march, block, record, suggest, change, period };
 }
 
 test.each([
@@ -139,4 +145,63 @@ test('a Sub-Period of a closed Budget Period is refused', async () => {
   });
 
   expect(database.select().from(outboundTransaction).all()).toEqual([]);
+});
+
+/** A period's split is locked, so changing it is refused and leaves it and its blocks as they were. */
+function expectLocked({ change, period }: Awaited<ReturnType<typeof setUp>>) {
+  const before = period();
+
+  expect(before.isSplitLocked).toBe(true);
+  expect(change(DAILY)).toEqual({ ok: false, error: 'SplitLocked' });
+  expect(change(WHOLE)).toEqual({ ok: false, error: 'SplitLocked' });
+  expect(period()).toEqual(before);
+}
+
+test('a transaction tagged to a Sub-Period locks the split of its Budget Period', async () => {
+  const context = await setUp();
+  expect(context.period().isSplitLocked).toBe(false);
+
+  context.record({ subPeriodId: context.block(8) });
+
+  expectLocked(context);
+});
+
+test('a voided record still locks the split', async () => {
+  const context = await setUp();
+  context.record({ subPeriodId: context.block(8) });
+
+  context.database.update(outboundTransaction).set({ isVoided: true }).run();
+
+  expectLocked(context);
+});
+
+test('transactions tagged to the whole month leave the split changeable', async () => {
+  const { march, record, change, period } = await setUp();
+  record({ budgetPeriodId: march });
+
+  expect(period().isSplitLocked).toBe(false);
+  expect(change(DAILY)).toEqual({ ok: true, value: undefined });
+  expect(period().subPeriods).toHaveLength(31);
+});
+
+test('a lock in one month leaves another month’s split changeable', async () => {
+  const { unitOfWork, block, record } = await setUp();
+  const april = createBudgetPeriod(
+    unitOfWork,
+    { month: 4, year: 2026, ...WEEKLY, useSplitNextMonth: false },
+    NOW,
+  );
+  if (!april.ok) throw new Error(april.error);
+  record({ subPeriodId: block(8) });
+
+  expect(changeSplit(unitOfWork, april.value, DAILY)).toEqual({ ok: true, value: undefined });
+});
+
+test('"Use this split next month" can still be changed on a locked split', async () => {
+  const { unitOfWork, march, block, record, period } = await setUp();
+  record({ subPeriodId: block(8) });
+
+  expect(setUseSplitNextMonth(unitOfWork, march, true)).toEqual({ ok: true, value: undefined });
+
+  expect(period().useSplitNextMonth).toBe(true);
 });

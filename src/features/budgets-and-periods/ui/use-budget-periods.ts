@@ -1,5 +1,6 @@
 import { useDatabase } from '@/providers/database-provider';
 import { BudgetPeriodIdSchema, type BudgetPeriodId } from '@/shared/domain/ids';
+import type { Database } from '@/shared/infrastructure/db/database';
 import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
 import { changeSplit } from '../application/change-split';
@@ -9,6 +10,7 @@ import { getBudgetPeriod, type OpenedBudgetPeriod } from '../application/get-bud
 import { getStartingSplit } from '../application/get-starting-split';
 import { listBudgetPeriods, type ListedBudgetPeriod } from '../application/list-budget-periods';
 import { listCreatableMonths } from '../application/list-creatable-months';
+import type { SplitLockRepositories, SplitLockUnitOfWork } from '../application/ports';
 import { setUseSplitNextMonth } from '../application/set-use-split-next-month';
 import type { CreatableMonth } from '../domain/budget-period.rules';
 import type {
@@ -30,13 +32,19 @@ export function useCreatableMonths(): CreatableMonth[] {
   return useSavedData(() => listCreatableMonths(createRepositories(database)));
 }
 
-/** The Budget Period with this id, or null when there is none. Updates after every save. */
-export function useBudgetPeriod(id: number): OpenedBudgetPeriod | null {
+/**
+ * The Budget Period with this id, or null when there is none, read through the repositories that
+ * `splitLockRepositories` makes. Updates after every save.
+ */
+export function useBudgetPeriod(
+  id: number,
+  splitLockRepositories: (database: Database) => SplitLockRepositories,
+): OpenedBudgetPeriod | null {
   const database = useDatabase();
   return useSavedData(() => {
     const periodId = BudgetPeriodIdSchema.safeParse(id);
     return periodId.success
-      ? getBudgetPeriod(createRepositories(database), periodId.data)
+      ? getBudgetPeriod(splitLockRepositories(database), periodId.data)
       : null;
   });
 }
@@ -56,12 +64,15 @@ export function useStartingSplit() {
   return (month: CalendarMonth) => getStartingSplit(createRepositories(database), month);
 }
 
-/** Returns a function that changes a period's split and reloads the screens showing it. */
-export function useChangeSplit() {
+/**
+ * Returns a function that changes a period's split, in the unit of work that `splitLockUnitOfWork`
+ * makes, and reloads the screens showing it.
+ */
+export function useChangeSplit(splitLockUnitOfWork: (database: Database) => SplitLockUnitOfWork) {
   const database = useDatabase();
 
   return (id: BudgetPeriodId, choice: SplitChoice) =>
-    notifyIfSaved(changeSplit(createUnitOfWork(database), id, choice));
+    notifyIfSaved(changeSplit(splitLockUnitOfWork(database), id, choice));
 }
 
 /** Returns a function that sets or clears a period's tick and reloads the screens showing it. */

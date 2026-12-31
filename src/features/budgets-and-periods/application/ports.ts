@@ -42,4 +42,15 @@ export type Repositories = {
   subPeriods: SubPeriodRepository;
 };
 
+/** What is recorded against Sub-Periods. */
+export interface SubPeriodTagRepository {
+  /** Whether any record, voided ones included, is tagged to a Sub-Period of this Budget Period. */
+  anyIn(budgetPeriodId: BudgetPeriodId): boolean;
+}
+
+/** The repositories needed to tell whether a period's split is locked. */
+export type SplitLockRepositories = Repositories & { subPeriodTags: SubPeriodTagRepository };
+
 export type UnitOfWork = SharedUnitOfWork<Repositories>;
+
+export type SplitLockUnitOfWork = SharedUnitOfWork<SplitLockRepositories>;

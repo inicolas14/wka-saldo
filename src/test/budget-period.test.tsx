@@ -5,11 +5,19 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { Alert, AppState, type AlertButton, type AppStateStatus } from 'react-native';
 
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
+import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
 import {
   createUnitOfWork as createBudgetUnitOfWork,
 } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { recordOutbound } from '@/features/outbound-transactions/application/record-outbound';
+import {
+  createUnitOfWork as createOutboundUnitOfWork,
+} from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
+import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import { MoneySchema } from '@/shared/domain/money.schema';
+import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { openDatabase } from '@/shared/infrastructure/db/client';
 
 import { closePeriods } from './close-periods';
@@ -205,6 +213,53 @@ test('the user changes the split of a period and sees the new Sub-Periods', asyn
 
   expect(screen.queryByRole('radio', { name: '10 days' })).not.toBeOnTheScreen();
   expect(screen.queryByTestId('sub-period')).not.toBeOnTheScreen();
+});
+
+/** Saves ₱100.00 spent from a new Wallet, tagged to the first Sub-Period there is. */
+function spendInFirstSubPeriod() {
+  const unitOfWork = createOutboundUnitOfWork(database);
+  const today = TransactionDateSchema.parse('2026-12-15');
+  const wallet = openWallet(createUnitOfWork(database), {
+    name: 'GCash',
+    walletType: 'EWallet',
+    openingBalance: MoneySchema.parse(100000),
+    openingDate: today,
+  });
+  const [{ id: subPeriodId }] = database.select().from(subPeriod).all();
+  if (!wallet.ok) throw new Error('The Wallet could not be opened');
+  const result = recordOutbound(unitOfWork, {
+    type: 'Variable',
+    name: 'Groceries',
+    isEssential: true,
+    walletId: wallet.value,
+    tag: { subPeriodId },
+    amount: MoneySchema.parse(10000),
+    transactionDate: today,
+  });
+  if (!result.ok) throw new Error('The transaction could not be saved');
+}
+
+test('a split with spending in a Sub-Period is only shown, with the reason', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await fireEvent.press(radio('Weekly'));
+  await press('Save');
+  await act(() => spendInFirstSubPeriod());
+
+  await press(/December 2026/);
+
+  expect(screen.getByLabelText('Split, Weekly')).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "The split can't be changed, because spending is recorded in one of its Sub-Periods.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  expect(listedSubPeriods()).toHaveLength(5);
+
+  await fireEvent.press(tickBox());
+
+  expect(tickBox()).toBeChecked();
 });
 
 test('the next period starts from a split ticked on the period screen', async () => {

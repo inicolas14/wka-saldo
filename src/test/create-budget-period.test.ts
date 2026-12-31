@@ -6,10 +6,8 @@ import { listBudgetPeriods } from '@/features/budgets-and-periods/application/li
 import { listCreatableMonths } from '@/features/budgets-and-periods/application/list-creatable-months';
 import type { SplitChoice } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
-import {
-  createRepositories,
-  createUnitOfWork,
-} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createRepositories } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { BudgetPeriodIdSchema, type BudgetPeriodId } from '@/shared/domain/ids';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 
@@ -136,6 +134,7 @@ test.each([
     splitLength: null,
     useSplitNextMonth: false,
     isClosed: false,
+    isSplitLocked: false,
     canClose: false,
     closedOn: null,
     subPeriods: [],

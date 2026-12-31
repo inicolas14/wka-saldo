@@ -1,4 +1,4 @@
-import type { Repositories as PeriodRepositories } from '@/features/budgets-and-periods/application/ports';
+import type { SplitLockRepositories } from '@/features/budgets-and-periods/application/ports';
 import type {
   CalendarMonth,
   PeriodDates,
@@ -66,7 +66,7 @@ export interface OutboundRepository {
 }
 
 export type Repositories = WalletRepositories &
-  PeriodRepositories & {
+  SplitLockRepositories & {
     outbound: OutboundRepository;
   };
 

@@ -20,9 +20,13 @@ import { SplitField, SplitLengthField, USE_SPLIT_NEXT_MONTH_LABEL } from './spli
 
 type ChangeError = ChangeSplitError | SetUseSplitNextMonthError | CloseBudgetPeriodError;
 
+const SPLIT_LOCKED_MESSAGE =
+  "The split can't be changed, because spending is recorded in one of its Sub-Periods.";
+
 const ERROR_MESSAGES: Record<ChangeError, string> = {
   InvalidSplitLength: 'That block length is not allowed.',
   PeriodClosed: 'This Budget Period is closed.',
+  SplitLocked: SPLIT_LOCKED_MESSAGE,
   PeriodNotEnded: "This month hasn't ended yet.",
   LateEntryDaysOver: 'The Late-Entry Days are over.',
 };
@@ -39,8 +43,9 @@ type BudgetPeriodDetailProps = {
 /**
  * A Budget Period's month, label, first and last day, closing date once closed, split, "Use this
  * split next month" box and Sub-Periods. The split and the box can be changed while the period is
- * open. A Close button shows when the period can be closed, and asks for confirmation before
- * calling `onClose`. A refusal returned by any callback is shown.
+ * open, except that a locked split is only shown, with the reason. A Close button shows when the
+ * period can be closed, and asks for confirmation before calling `onClose`. A refusal returned by
+ * any callback is shown.
  */
 export function BudgetPeriodDetail({
   period,
@@ -87,7 +92,16 @@ export function BudgetPeriodDetail({
           </>
         ) : (
           <YStack gap={12}>
-            <SplitControls choice={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            {period.isSplitLocked ? (
+              <YStack gap={4}>
+                <DetailRow label="Split" value={formatSplit(period)} />
+                <Text fontSize={14} color="color-8">
+                  {SPLIT_LOCKED_MESSAGE}
+                </Text>
+              </YStack>
+            ) : (
+              <SplitControls choice={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            )}
             <Checkbox
               label={USE_SPLIT_NEXT_MONTH_LABEL}
               checked={period.useSplitNextMonth}

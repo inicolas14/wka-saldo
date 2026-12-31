@@ -10,7 +10,7 @@ import type {
   SubPeriod,
 } from '../domain/budget-period.schema';
 import { toListed, type ListedBudgetPeriod } from './list-budget-periods';
-import type { Repositories } from './ports';
+import type { SplitLockRepositories } from './ports';
 
 export type OpenedSubPeriod = Pick<SubPeriod, 'id'> & PeriodDates & { isToday: boolean };
 
@@ -18,6 +18,8 @@ export type OpenedBudgetPeriod = ListedBudgetPeriod &
   PeriodDates &
   SplitChoice &
   Pick<BudgetPeriod, 'useSplitNextMonth' | 'isClosed'> & {
+    /** Whether the split can no longer change because something is tagged to a Sub-Period. */
+    isSplitLocked: boolean;
     /** Whether the period can be closed by hand. */
     canClose: boolean;
     /** The day the period was closed, or null while it is open. */
@@ -30,7 +32,7 @@ export type OpenedBudgetPeriod = ListedBudgetPeriod &
  * label, whether it can be closed and the Sub-Period marked as today's are worked out as of `now`.
  */
 export function getBudgetPeriod(
-  { budgetPeriods, subPeriods }: Repositories,
+  { budgetPeriods, subPeriods, subPeriodTags }: SplitLockRepositories,
   id: BudgetPeriodId,
   now: Date = new Date(),
 ): OpenedBudgetPeriod | null {
@@ -46,6 +48,7 @@ export function getBudgetPeriod(
     splitLength,
     useSplitNextMonth,
     isClosed,
+    isSplitLocked: subPeriodTags.anyIn(id),
     canClose: closingRefusal(period, today) === null,
     closedOn: closedDate === null ? null : toTransactionDate(new Date(closedDate)),
     startDate,

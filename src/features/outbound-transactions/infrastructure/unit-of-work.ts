@@ -5,12 +5,14 @@ import { createDatabaseUnitOfWork } from '@/shared/infrastructure/db/unit-of-wor
 
 import type { Repositories, UnitOfWork } from '../application/ports';
 import { createOutboundRepository } from './outbound.repository';
+import { createSubPeriodTagRepository } from './sub-period-tag.repository';
 
 export function createRepositories(database: Database): Repositories {
   return {
     ...createWalletRepositories(database),
     ...createPeriodRepositories(database),
     outbound: createOutboundRepository(database),
+    subPeriodTags: createSubPeriodTagRepository(database),
   };
 }
 
