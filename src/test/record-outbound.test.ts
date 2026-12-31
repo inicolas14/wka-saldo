@@ -16,7 +16,7 @@ import type {
   CreateVariableExpense,
   OutboundType,
 } from '@/features/outbound-transactions/domain/outbound.schema';
-import { suggestedPeriodId } from '@/features/outbound-transactions/domain/tagging.rules';
+import { suggestedTag } from '@/features/outbound-transactions/domain/tagging.rules';
 import {
   discretionaryExpense,
   financialOut,
@@ -90,7 +90,7 @@ async function setUp() {
         name: 'Groceries',
         isEssential: true,
         walletId,
-        budgetPeriodId,
+        tag: budgetPeriodId === null ? null : { budgetPeriodId },
         amount: money(units),
         transactionDate: date('2026-03-15'),
         ...input,
@@ -161,6 +161,7 @@ test('a Variable Expense is read back with everything recorded about it', async 
     amount: 30000,
     date: '2026-03-01',
     budgetPeriod: { month: 3, year: 2026 },
+    subPeriod: null,
     merchant: 'SM',
     isEssential: false,
     occasion: null,
@@ -298,7 +299,7 @@ test.each([
   ['an amount above 1 trillion', { amount: money(1e12 + 1) }, 'AmountTooLarge'],
   ['a missing name', { name: '   ' }, 'NameRequired'],
   ['a missing Wallet', { walletId: null }, 'WalletRequired'],
-  ['a missing Budget Period', { budgetPeriodId: null }, 'PeriodRequired'],
+  ['a missing Budget Period', { tag: null }, 'PeriodRequired'],
   ['a date after today', { transactionDate: date('2026-03-16') }, 'FutureDate'],
 ])('%s is refused and nothing is saved', async (_, input, error) => {
   const context = await setUp();
@@ -459,7 +460,7 @@ test('a Discretionary Expense is read back and posts to its own account', async 
       occasion: '  Birthday  ',
       amount: money(30000),
       walletId: gcash,
-      budgetPeriodId: addPeriod(march),
+      tag: { budgetPeriodId: addPeriod(march) },
       transactionDate: date('2026-03-15'),
     },
     NOW,
@@ -487,7 +488,7 @@ const emergencyFund = (
   assetType: 'Savings',
   amount: money(30000),
   walletId,
-  budgetPeriodId,
+  tag: { budgetPeriodId },
   transactionDate: date('2026-03-15'),
 });
 
@@ -583,7 +584,8 @@ test('the open period containing the date is suggested', async () => {
   const { repositories, addPeriod } = await setUp();
   const marchPeriod = addPeriod(march);
   const aprilPeriod = addPeriod({ month: 4, year: 2026 });
-  const suggest = (day: string) => suggestedPeriodId(listOpenPeriods(repositories), date(day));
+  const suggest = (day: string) =>
+    suggestedTag(listOpenPeriods(repositories), date(day))?.budgetPeriodId ?? null;
 
   expect(suggest('2026-03-01')).toBe(marchPeriod);
   expect(suggest('2026-03-31')).toBe(marchPeriod);
@@ -596,7 +598,8 @@ test('during the Late-Entry Days, last month’s dates suggest last month', asyn
   const marchPeriod = addPeriod(march);
   const aprilPeriod = addPeriod({ month: 4, year: 2026 });
   const lateEntryDay = new Date(2026, 3, 2);
-  const suggest = (day: string) => suggestedPeriodId(listOpenPeriods(repositories), date(day));
+  const suggest = (day: string) =>
+    suggestedTag(listOpenPeriods(repositories), date(day))?.budgetPeriodId ?? null;
 
   expect(suggest('2026-03-30')).toBe(marchPeriod);
   expect(suggest('2026-04-02')).toBe(aprilPeriod);
@@ -619,7 +622,7 @@ test('with no open Budget Period, none is offered or suggested', async () => {
   const { repositories } = await setUp();
 
   expect(listOpenPeriods(repositories)).toEqual([]);
-  expect(suggestedPeriodId(listOpenPeriods(repositories), date('2026-03-15'))).toBeNull();
+  expect(suggestedTag(listOpenPeriods(repositories), date('2026-03-15'))).toBeNull();
 });
 
 test('a date outside the chosen period can still be saved', async () => {

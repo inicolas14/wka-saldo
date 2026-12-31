@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
-import type { BudgetPeriodId, WalletId } from '@/shared/domain/ids';
+import type { WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
+
+import type { PeriodTag } from './tagging.rules';
 
 /** The types an outbound transaction can have. */
 export const OutboundTypeSchema = z.enum(['Fixed', 'Variable', 'Discretionary', 'Financial']);
@@ -25,8 +27,8 @@ type CreateSharedFields = {
   /** The Wallet the money left, or null when none is chosen. */
   walletId: WalletId | null;
   transactionDate: TransactionDate;
-  /** The Budget Period the spending counts against, or null when none is chosen. */
-  budgetPeriodId: BudgetPeriodId | null;
+  /** The Budget Period or Sub-Period the spending counts against, or null when none is chosen. */
+  tag: PeriodTag | null;
 };
 
 export type CreateVariableExpense = CreateSharedFields & {

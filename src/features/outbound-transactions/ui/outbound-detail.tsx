@@ -1,7 +1,7 @@
 import { ScrollView } from 'react-native';
 import { Text, YStack } from 'tamagui';
 
-import { formatMonth } from '@/features/budgets-and-periods/ui/month';
+import { formatDays, formatMonth } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
 import { formatMoney } from '@/shared/domain/money';
 import { formatTransactionDate } from '@/shared/lib/local-date';
@@ -17,7 +17,7 @@ type OutboundDetailProps = {
 
 /** A transaction's name above everything recorded about it. Details left empty are not shown. */
 export function OutboundDetail({ transaction, currency }: OutboundDetailProps) {
-  const { name, type, amount, date, walletName, budgetPeriod } = transaction;
+  const { name, type, amount, date, walletName, budgetPeriod, subPeriod } = transaction;
   const { merchant, isEssential, occasion, assetType } = transaction;
 
   return (
@@ -31,6 +31,7 @@ export function OutboundDetail({ transaction, currency }: OutboundDetailProps) {
         <DetailRow label="Date" value={formatTransactionDate(date)} />
         <DetailRow label="Wallet" value={walletName} />
         <DetailRow label="Budget Period" value={formatMonth(budgetPeriod)} />
+        {subPeriod !== null && <DetailRow label="Sub-Period" value={formatDays(subPeriod)} />}
         {merchant !== null && <DetailRow label="Merchant" value={merchant} />}
         {isEssential !== null && (
           <DetailRow label="Essential" value={isEssential ? 'Yes' : 'No'} />

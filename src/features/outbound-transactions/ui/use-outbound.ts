@@ -1,4 +1,3 @@
-import type { BudgetPeriod } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { PostingError, WalletEffect } from '@/features/wallets-and-ledger/application/post-to-ledger';
 import { useDatabase } from '@/providers/database-provider';
 import { OutboundIdSchema, type WalletId } from '@/shared/domain/ids';
@@ -13,6 +12,7 @@ import type { OutboundDetails } from '../application/ports';
 import { previewOutbound } from '../application/preview-outbound';
 import { recordOutbound } from '../application/record-outbound';
 import type { CreateOutbound, OutboundType } from '../domain/outbound.schema';
+import type { TaggablePeriod } from '../domain/tagging.rules';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
 
 /**
@@ -44,7 +44,7 @@ export function useOutbound(id: number): OutboundDetails | null {
 }
 
 /** The Budget Periods a transaction can be tagged to. Updates after every save. */
-export function useOpenPeriods(): BudgetPeriod[] {
+export function useOpenPeriods(): TaggablePeriod[] {
   const database = useDatabase();
   return useSavedData(() => listOpenPeriods(createRepositories(database)));
 }

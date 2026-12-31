@@ -1,6 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
+import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
 import { wallet } from '@/features/wallets-and-ledger/infrastructure/wallet.table';
 import type { OutboundId } from '@/shared/domain/ids';
 import type { Database } from '@/shared/infrastructure/db/database';
@@ -50,11 +51,11 @@ function insertDetails(database: Database, outboundId: OutboundId, outbound: New
 export function createOutboundRepository(database: Database): OutboundRepository {
   return {
     insert: (outbound) => {
-      const { type, amount, walletId, transactionDate, budgetPeriodId } = outbound;
+      const { type, amount, walletId, transactionDate, tag } = outbound;
       const name = outbound.type === 'Financial' ? null : outbound.name;
       const { id } = database
         .insert(outboundTransaction)
-        .values({ type, name, amount, walletId, transactionDate, budgetPeriodId })
+        .values({ type, name, amount, walletId, transactionDate, ...tag })
         .returning({ id: outboundTransaction.id })
         .get();
       insertDetails(database, id, outbound);
@@ -79,6 +80,7 @@ export function createOutboundRepository(database: Database): OutboundRepository
         .select({
           ...listedColumns,
           budgetPeriod: { month: budgetPeriod.month, year: budgetPeriod.year },
+          subPeriod: { startDate: subPeriod.startDate, endDate: subPeriod.endDate },
           merchant: variableExpense.merchant,
           isEssential: variableExpense.isEssential,
           occasion: discretionaryExpense.occasion,
@@ -86,7 +88,14 @@ export function createOutboundRepository(database: Database): OutboundRepository
         })
         .from(outboundTransaction)
         .innerJoin(wallet, eq(wallet.id, outboundTransaction.walletId))
-        .innerJoin(budgetPeriod, eq(budgetPeriod.id, outboundTransaction.budgetPeriodId))
+        .leftJoin(subPeriod, eq(subPeriod.id, outboundTransaction.subPeriodId))
+        .innerJoin(
+          budgetPeriod,
+          eq(
+            budgetPeriod.id,
+            sql`coalesce(${outboundTransaction.budgetPeriodId}, ${subPeriod.budgetPeriodId})`,
+          ),
+        )
         .leftJoin(variableExpense, eq(variableExpense.outboundId, outboundTransaction.id))
         .leftJoin(discretionaryExpense, eq(discretionaryExpense.outboundId, outboundTransaction.id))
         .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))

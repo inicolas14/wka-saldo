@@ -63,11 +63,11 @@ function addWallet(
   return result.value;
 }
 
-function addDecember(): BudgetPeriodId {
+function addDecember(split: 'Whole' | 'Weekly' | 'Daily' = 'Whole'): BudgetPeriodId {
   const result = createBudgetPeriod(createBudgetUnitOfWork(database), {
     month: 12,
     year: 2026,
-    split: 'Whole',
+    split,
     splitLength: null,
     useSplitNextMonth: false,
   });
@@ -87,7 +87,7 @@ function addGroceries(
     isEssential: true,
     amount: MoneySchema.parse(35050),
     walletId,
-    budgetPeriodId,
+    tag: { budgetPeriodId },
     transactionDate: TransactionDateSchema.parse('2026-12-10'),
     ...input,
   });
@@ -213,6 +213,73 @@ test('the suggested period follows the date until the user picks one', async () 
   await press('Save');
 
   expect(screen.getByRole('heading', { name: 'Mon Nov 30 2026' })).toBeOnTheScreen();
+});
+
+test('in a split month the Sub-Period follows the date until the user picks one', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember('Weekly');
+  await openTransactionsTab();
+  await press('Add a transaction');
+  await choose(/^Type Variable/);
+  const block = (days: string) => screen.getByRole('radio', { name: `Sub-Period ${days}` });
+
+  expect(screen.getByRole('radio', { name: 'Budget Period December 2026' })).toBeChecked();
+  expect(block('Dec 15 to Dec 21')).toBeChecked();
+
+  await chooseDate(new Date(2026, 11, 3));
+  expect(block('Dec 1 to Dec 7')).toBeChecked();
+
+  await choose('Sub-Period Dec 8 to Dec 14');
+
+  expect(block('Dec 8 to Dec 14')).toBeChecked();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'This date is outside Dec 8 to Dec 14. You can still save it there.',
+  );
+
+  await chooseDate(new Date(2026, 11, 10));
+  await chooseDate(new Date(2026, 11, 2));
+
+  expect(block('Dec 8 to Dec 14')).toBeChecked();
+
+  await type('Name', 'Fare');
+  await choose('Wallet GCash');
+  await type('Amount', '20');
+  await press('Save');
+  await press(/^Fare/);
+
+  expect(details()).toContain('Budget Period, December 2026');
+  expect(details()).toContain('Sub-Period, Tue Dec 08 2026 to Mon Dec 14 2026');
+});
+
+test('a month split into days offers each day and the whole month', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember('Daily');
+  await openTransactionsTab();
+  await press('Add a transaction');
+  await choose(/^Type Variable/);
+
+  expect(screen.getAllByRole('radio', { name: /^Sub-Period / })).toHaveLength(31);
+  expect(screen.getByRole('radio', { name: 'Sub-Period Dec 15' })).toBeChecked();
+
+  await choose('Whole month');
+  await choose('Budget Period December 2026');
+
+  // Pressing the chosen month again keeps the choice within it.
+  expect(screen.getByRole('radio', { name: 'Whole month' })).toBeChecked();
+
+  await chooseDate(new Date(2026, 11, 3));
+
+  expect(screen.getByRole('radio', { name: 'Whole month' })).toBeChecked();
+  expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+
+  await type('Name', 'Rent');
+  await choose('Wallet GCash');
+  await type('Amount', '20');
+  await press('Save');
+  await press(/^Rent/);
+
+  expect(details()).toContain('Budget Period, December 2026');
+  expect(details().some((detail) => detail.startsWith('Sub-Period'))).toBe(false);
 });
 
 test('a refused entry names the problem and keeps everything typed', async () => {

@@ -1,18 +1,22 @@
 import type { Repositories as PeriodRepositories } from '@/features/budgets-and-periods/application/ports';
-import type { CalendarMonth } from '@/features/budgets-and-periods/domain/budget-period.schema';
+import type {
+  CalendarMonth,
+  PeriodDates,
+} from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { Repositories as WalletRepositories } from '@/features/wallets-and-ledger/application/ports';
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
-import type { BudgetPeriodId, OutboundId, WalletId } from '@/shared/domain/ids';
+import type { OutboundId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
 import type { AssetType, OutboundType } from '../domain/outbound.schema';
+import type { PeriodTag } from '../domain/tagging.rules';
 
 type NewSharedFields = {
   amount: Money;
   walletId: WalletId;
   transactionDate: TransactionDate;
-  budgetPeriodId: BudgetPeriodId;
+  tag: PeriodTag;
 };
 
 /** The type of a transaction to save and the details that type has. */
@@ -21,7 +25,7 @@ export type NewTypeDetails =
   | { type: 'Discretionary'; name: string; occasion: string | null }
   | { type: 'Financial'; targetAsset: string; assetType: AssetType };
 
-/** A transaction to save, tagged to a whole Budget Period. */
+/** A transaction to save. */
 export type NewOutbound = NewSharedFields & NewTypeDetails;
 
 export type ListedOutbound = {
@@ -38,6 +42,8 @@ export type ListedOutbound = {
 export type OutboundDetails = ListedOutbound & {
   /** The month of the Budget Period the spending counts against. */
   budgetPeriod: CalendarMonth;
+  /** The days of the Sub-Period it is tagged to, or null when tagged to the whole month. */
+  subPeriod: PeriodDates | null;
   /** Null when none was entered, and on types that have no merchant. */
   merchant: string | null;
   /** Null on types that aren't marked essential or not. */
