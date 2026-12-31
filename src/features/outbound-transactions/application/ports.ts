@@ -5,10 +5,17 @@ import type {
 } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { Repositories as WalletRepositories } from '@/features/wallets-and-ledger/application/ports';
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
-import type { BudgetPeriodId, OutboundId, SubPeriodId, WalletId } from '@/shared/domain/ids';
+import type {
+  BillId,
+  BudgetPeriodId,
+  OutboundId,
+  SubPeriodId,
+  WalletId,
+} from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
+import type { Bill } from '../domain/bill.schema';
 import type { AssetType, OutboundType } from '../domain/outbound.schema';
 import type { PeriodTag, SpendingScope } from '../domain/tagging.rules';
 
@@ -78,9 +85,22 @@ export interface OutboundRepository {
   get(id: OutboundId): OutboundDetails | null;
 }
 
+/** A Bill to save. It starts active. */
+export type NewBill = Omit<Bill, 'id' | 'isActive'>;
+
+export interface BillRepository {
+  /** Saves a new active Bill. Throws when an active Bill has the name, ignoring case. */
+  insert(bill: NewBill): BillId;
+  /** Whether an active Bill has this name, ignoring case. */
+  activeNameExists(name: string): boolean;
+  listActive(): Bill[];
+  get(id: BillId): Bill | null;
+}
+
 export type Repositories = WalletRepositories &
   SplitLockRepositories & {
     outbound: OutboundRepository;
+    bills: BillRepository;
   };
 
 export type UnitOfWork = SharedUnitOfWork<Repositories>;

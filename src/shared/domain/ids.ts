@@ -14,3 +14,6 @@ export type SubPeriodId = z.infer<typeof SubPeriodIdSchema>;
 
 export const OutboundIdSchema = z.number().int().positive().brand<"OutboundId">();
 export type OutboundId = z.infer<typeof OutboundIdSchema>;
+
+export const BillIdSchema = z.number().int().positive().brand<"BillId">();
+export type BillId = z.infer<typeof BillIdSchema>;
