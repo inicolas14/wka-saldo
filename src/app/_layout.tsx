@@ -34,6 +34,7 @@ function RootStack() {
         <Stack.Screen name="transfer" options={{ title: 'Transfer money' }} />
         <Stack.Screen name="add-transaction" options={{ title: 'Add a transaction' }} />
         <Stack.Screen name="transaction/[id]" options={{ title: 'Transaction' }} />
+        <Stack.Screen name="debt-payment/[id]" options={{ title: 'Debt Payment' }} />
         <Stack.Screen name="bills" options={{ title: 'Bills' }} />
         <Stack.Screen name="add-bill" options={{ title: 'Add a Bill' }} />
         <Stack.Screen name="bill/[id]" options={{ title: 'Bill' }} />

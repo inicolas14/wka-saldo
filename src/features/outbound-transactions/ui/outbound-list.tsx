@@ -4,18 +4,17 @@ import { Button, Text, YStack } from 'tamagui';
 
 import type { Currency } from '@/shared/domain/currency';
 import { formatMoney } from '@/shared/domain/money';
-import type { OutboundId } from '@/shared/domain/ids';
 import { formatTransactionDate } from '@/shared/lib/local-date';
 import { AmountRow } from '@/shared/ui/amount-row';
 import { Choice, type ChoiceOption } from '@/shared/ui/choice';
 
 import type { OutboundDay } from '../application/list-outbound';
 import type { ListedOutbound } from '../application/ports';
-import type { RecordableType } from '../domain/outbound.schema';
+import type { SpendingRef, SpendingType } from '../domain/outbound.schema';
 import { OUTBOUND_TYPE_LABELS, RECORDABLE_TYPES } from './outbound-type-labels';
 
 /** The type the list is narrowed to, or `All`. */
-export type TypeFilter = RecordableType | 'All';
+export type TypeFilter = SpendingType | 'All';
 
 const FILTER_OPTIONS: ChoiceOption<TypeFilter>[] = [
   { value: 'All', label: 'All', accessibilityLabel: 'Show all types' },
@@ -34,13 +33,13 @@ type OutboundListProps = {
   onAdd: () => void;
   onOpenBills: () => void;
   onOpenLoans: () => void;
-  onOpen: (id: OutboundId) => void;
+  onOpen: (transaction: SpendingRef) => void;
 };
 
 /**
  * Buttons to add a transaction and to open the Bills and the Loans, and a choice of type, above the
- * transactions of each day, under its date, in the order given. With a type filtered and no days, a
- * message says it has none. Pressing a transaction opens it.
+ * transactions and Debt Payments of each day, under its date, in the order given. With a type
+ * filtered and no days, a message says it has none. Pressing a row opens it.
  */
 export function OutboundList({
   days,
@@ -84,12 +83,12 @@ type OutboundDayListProps = {
   header: ReactElement;
   /** Shown when there are no days. */
   emptyMessage?: string;
-  onOpen: (id: OutboundId) => void;
+  onOpen: (transaction: SpendingRef) => void;
 };
 
 /**
- * The header above the transactions of each day, under its date, in the order given. Pressing a
- * transaction opens it.
+ * The header above the transactions and Debt Payments of each day, under its date, in the order
+ * given. Pressing a row opens it.
  */
 export function OutboundDayList({
   days,
@@ -101,7 +100,7 @@ export function OutboundDayList({
   return (
     <SectionList
       sections={days.map(({ date, transactions }) => ({ date, data: transactions }))}
-      keyExtractor={(transaction) => String(transaction.id)}
+      keyExtractor={({ type, id }) => `${type}-${id}`}
       contentContainerStyle={styles.content}
       stickySectionHeadersEnabled={false}
       ListHeaderComponent={header}
@@ -118,7 +117,7 @@ export function OutboundDayList({
         </Text>
       )}
       renderItem={({ item }) => (
-        <OutboundRow transaction={item} currency={currency} onPress={() => onOpen(item.id)} />
+        <OutboundRow transaction={item} currency={currency} onPress={() => onOpen(item)} />
       )}
     />
   );

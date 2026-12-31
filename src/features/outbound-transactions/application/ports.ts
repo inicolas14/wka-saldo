@@ -8,6 +8,7 @@ import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-o
 import type {
   BillId,
   BudgetPeriodId,
+  DebtPaymentId,
   LoanId,
   OutboundId,
   SubPeriodId,
@@ -17,8 +18,8 @@ import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
 import type { Bill } from '../domain/bill.schema';
-import type { Loan } from '../domain/loan.schema';
-import type { AssetType, OutboundType } from '../domain/outbound.schema';
+import type { Loan, LoanPaymentFigures } from '../domain/loan.schema';
+import type { AssetType, OutboundType, SpendingRef, SpendingType } from '../domain/outbound.schema';
 import type { PeriodTag, SpendingScope } from '../domain/tagging.rules';
 
 type NewSharedFields = {
@@ -38,18 +39,21 @@ export type NewTypeDetails =
 /** A transaction to save. */
 export type NewOutbound = NewSharedFields & NewTypeDetails;
 
-export type ListedOutbound = {
-  id: OutboundId;
-  type: OutboundType;
-  /** The name entered, a Fixed Expense's Bill, or a Financial Out's target asset. */
+type ListedFields = {
+  /** The name entered, a Fixed Expense's Bill, a Financial Out's target asset or a Loan's name. */
   name: string;
   walletName: string;
   amount: Money;
   date: TransactionDate;
 };
 
+/** An outbound transaction or a Debt Payment, as listed. */
+export type ListedOutbound = ListedFields & SpendingRef;
+
 /** Everything recorded about a transaction. */
-export type OutboundDetails = ListedOutbound & {
+export type OutboundDetails = ListedFields & {
+  id: OutboundId;
+  type: OutboundType;
   /** The month of the Budget Period the spending counts against. */
   budgetPeriod: CalendarMonth;
   /** The days of the Sub-Period it is tagged to, or null when tagged to the whole month. */
@@ -74,19 +78,22 @@ export interface OutboundRepository {
   /** Saves a transaction that is not voided, with the details of its type. */
   insert(outbound: NewOutbound): OutboundId;
   /**
-   * The transactions that are not voided, newest first: by date, then by id. With a type, only
-   * the transactions of that type.
+   * The transactions and Debt Payments that are not voided, newest first: by date, then by the
+   * order they were saved. With a type, only those of that type.
    */
-  list(type?: OutboundType): ListedOutbound[];
-  /** The transactions of this part of the spending that are not voided, ordered as `list` is. */
+  list(type?: SpendingType): ListedOutbound[];
+  /**
+   * The transactions and Debt Payments of this part of the spending that are not voided, ordered
+   * as `list` is.
+   */
   listWithin(scope: SpendingScope): ListedOutbound[];
   /** The payments of this Bill that are not voided, ordered as `list` is. */
   listForBill(billId: BillId): ListedOutbound[];
   /** Whether any payment of this Bill is saved, voided ones included. */
   billHasPayments(billId: BillId): boolean;
   /**
-   * The totals of the transactions counted in this Budget Period that are not voided, one for each
-   * tag that has any.
+   * The totals of the transactions and Debt Payments counted in this Budget Period that are not
+   * voided, one for each tag that has any.
    */
   totalsByTag(budgetPeriodId: BudgetPeriodId): TagTotal[];
   get(id: OutboundId): OutboundDetails | null;
@@ -122,11 +129,47 @@ export interface LoanRepository {
   get(id: LoanId): Loan | null;
 }
 
+/** A Debt Payment to save. */
+export type NewDebtPayment = {
+  loanId: LoanId;
+  principal: Money;
+  interest: Money;
+  isExtra: boolean;
+  walletId: WalletId;
+  transactionDate: TransactionDate;
+  tag: PeriodTag;
+};
+
+/** A saved Debt Payment, with the name of the Wallet it left. */
+export type RecordedDebtPayment = LoanPaymentFigures & {
+  interest: Money;
+  walletName: string;
+};
+
+/** A saved Debt Payment with its Loan and what it is tagged to. */
+export type StoredDebtPayment = RecordedDebtPayment & {
+  loanId: LoanId;
+  loanName: string;
+  /** The month of the Budget Period the spending counts against. */
+  budgetPeriod: CalendarMonth;
+  /** The days of the Sub-Period it is tagged to, or null when tagged to the whole month. */
+  subPeriod: PeriodDates | null;
+};
+
+export interface DebtPaymentRepository {
+  /** Saves a payment that is not voided. */
+  insert(payment: NewDebtPayment): DebtPaymentId;
+  /** The payments of this Loan that are not voided, newest first: by date, then by id. */
+  listForLoan(loanId: LoanId): RecordedDebtPayment[];
+  get(id: DebtPaymentId): StoredDebtPayment | null;
+}
+
 export type Repositories = WalletRepositories &
   SplitLockRepositories & {
     outbound: OutboundRepository;
     bills: BillRepository;
     loans: LoanRepository;
+    debtPayments: DebtPaymentRepository;
   };
 
 export type UnitOfWork = SharedUnitOfWork<Repositories>;

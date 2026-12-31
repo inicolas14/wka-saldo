@@ -20,3 +20,6 @@ export type BillId = z.infer<typeof BillIdSchema>;
 
 export const LoanIdSchema = z.number().int().positive().brand<"LoanId">();
 export type LoanId = z.infer<typeof LoanIdSchema>;
+
+export const DebtPaymentIdSchema = z.number().int().positive().brand<"DebtPaymentId">();
+export type DebtPaymentId = z.infer<typeof DebtPaymentIdSchema>;

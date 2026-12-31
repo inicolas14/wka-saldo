@@ -77,6 +77,8 @@ test('a new Loan is listed owing its principal, with its payment and next due da
       calculatedPayment: 916800,
       monthlyPayment: 916800,
       isSettled: false,
+      currentMonth: { month: 3, year: 2026 },
+      isMonthPaid: false,
       nextDueDate: '2026-03-20',
     },
   ]);

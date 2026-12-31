@@ -1,14 +1,22 @@
 import { z } from 'zod';
 
-import type { BillId, WalletId } from '@/shared/domain/ids';
+import type { BillId, DebtPaymentId, OutboundId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
 import type { PeriodTag } from './tagging.rules';
 
-/** The types an outbound transaction can have. */
+/** The types an outbound transaction with a base record can have. */
 export const OutboundTypeSchema = z.enum(['Fixed', 'Variable', 'Discretionary', 'Financial']);
 export type OutboundType = z.infer<typeof OutboundTypeSchema>;
+
+/** Every type of spending: those of an outbound transaction, and a Debt Payment. */
+export type SpendingType = OutboundType | 'DebtPayment';
+
+/** Which record a piece of spending is. Ids are unique only among records of the same kind. */
+export type SpendingRef =
+  | { type: OutboundType; id: OutboundId }
+  | { type: 'DebtPayment'; id: DebtPaymentId };
 
 /** Where the money of a Financial Out can go. */
 export const AssetTypeSchema = z.enum([
@@ -62,6 +70,3 @@ export type CreateOutbound =
   | CreateVariableExpense
   | CreateDiscretionaryExpense
   | CreateFinancialOut;
-
-/** The types a transaction can be recorded as. */
-export type RecordableType = CreateOutbound['type'];

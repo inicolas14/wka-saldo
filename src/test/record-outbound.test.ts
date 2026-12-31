@@ -570,7 +570,7 @@ test('the list can be narrowed to one type', async () => {
 test('the database rejects an unknown asset type', async () => {
   const { database, repositories, open, addPeriod, record } = await setUp();
   record(open('GCash', 1000), addPeriod(march), 100);
-  const [{ id: outboundId }] = repositories.outbound.list();
+  const outboundId = OutboundIdSchema.parse(repositories.outbound.list()[0].id);
 
   expect(() =>
     database

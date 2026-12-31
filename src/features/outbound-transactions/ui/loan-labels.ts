@@ -22,3 +22,8 @@ export const interestRateLabel = (rate: string, unit: RateUnit) =>
 /** A count of payments left, such as "1 payment left". */
 export const paymentsLeftLabel = (count: number) =>
   `${count} ${count === 1 ? 'payment' : 'payments'} left`;
+
+/** Which Installment a payment is, such as "10 of 24". */
+export function installmentOfTerm(installmentNumber: number, term: number): string {
+  return `${installmentNumber} of ${term}`;
+}

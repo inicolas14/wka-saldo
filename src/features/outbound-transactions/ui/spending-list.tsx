@@ -1,9 +1,9 @@
 import { Text, YStack } from 'tamagui';
 
 import type { Currency } from '@/shared/domain/currency';
-import type { OutboundId } from '@/shared/domain/ids';
 
 import type { OutboundDay } from '../application/list-outbound';
+import type { SpendingRef } from '../domain/outbound.schema';
 import { OutboundDayList } from './outbound-list';
 
 type SpendingListProps = {
@@ -13,12 +13,12 @@ type SpendingListProps = {
   heading: string;
   days: OutboundDay[];
   currency: Currency;
-  onOpen: (id: OutboundId) => void;
+  onOpen: (transaction: SpendingRef) => void;
 };
 
 /**
- * The transactions of each day under the month and the heading, or a
- * message when there are none. Pressing a transaction opens it.
+ * The transactions and Debt Payments of each day under the month and the heading, or a message
+ * when there are none. Pressing a row opens it.
  */
 export function SpendingList({ month, heading, days, currency, onOpen }: SpendingListProps) {
   return (

@@ -1,6 +1,8 @@
-import type { LoanId } from '@/shared/domain/ids';
+import type { DebtPaymentId, LoanId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
+
+import type { PeriodTag } from './tagging.rules';
 
 /** How a Loan's interest is worked out: on what is still owed, or always on the principal. */
 export const INTEREST_TYPES = ['ReducingBalance', 'AddOn'] as const;
@@ -58,4 +60,29 @@ export type CreateLoan = {
   paymentsMade: number;
   /** Null to take the figure worked out from the terms and the payments made. */
   owedWhenAdded: Money | null;
+};
+
+/** What is saved about a Debt Payment that a Loan's standing is worked out from. */
+export type LoanPaymentFigures = {
+  id: DebtPaymentId;
+  date: TransactionDate;
+  principal: Money;
+  /** Whether it is an Extra Payment, which uses up no Installment. */
+  isExtra: boolean;
+};
+
+/** What the user enters for a payment towards a Loan. */
+export type CreateDebtPayment = {
+  type: 'DebtPayment';
+  /** The Loan being paid, or null when none is chosen. */
+  loanId: LoanId | null;
+  principal: Money;
+  /** The interest and charges. */
+  interest: Money;
+  isExtra: boolean;
+  /** The Wallet the money left, or null when none is chosen. */
+  walletId: WalletId | null;
+  transactionDate: TransactionDate;
+  /** The Budget Period or Sub-Period the spending counts against, or null when none is chosen. */
+  tag: PeriodTag | null;
 };

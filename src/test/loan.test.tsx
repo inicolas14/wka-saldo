@@ -73,6 +73,7 @@ test('the user adds a Loan partway through and sees what is owed', async () => {
     'Owed, ₱60,492.42',
     'Payments left, 7',
     'Monthly payment, ₱9,168.00',
+    'December 2026, Not paid',
     'Next due, Sun Dec 20 2026',
     'Principal, ₱100,000.00',
     'Interest rate, 1.5% a month',

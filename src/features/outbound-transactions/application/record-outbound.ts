@@ -1,15 +1,12 @@
-import type { BudgetPeriod } from '@/features/budgets-and-periods/domain/budget-period.schema';
-import { postToLedger, type PostingError } from '@/features/wallets-and-ledger/application/post-to-ledger';
-import type { BudgetPeriodId, OutboundId } from '@/shared/domain/ids';
-import { MAX_AMOUNT } from '@/shared/domain/money';
-import { toTransactionDate } from '@/shared/lib/local-date';
+import { postToLedger } from '@/features/wallets-and-ledger/application/post-to-ledger';
+import type { OutboundId } from '@/shared/domain/ids';
 import { err, ok, type Result } from '@/shared/lib/result';
 
 import { outboundEntries } from '../domain/outbound.rules';
 import type { CreateOutbound } from '../domain/outbound.schema';
-import type { PeriodTag } from '../domain/tagging.rules';
+import { checkSpending, taggedPeriod, type SpendingError } from './check-spending';
 import { requireBill } from './get-bill';
-import type { NewOutbound, NewTypeDetails, Repositories, UnitOfWork } from './ports';
+import type { NewOutbound, NewTypeDetails, UnitOfWork } from './ports';
 
 export type OutboundError =
   | 'BillRequired'
@@ -17,13 +14,7 @@ export type OutboundError =
   | 'NameRequired'
   | 'TargetAssetRequired'
   | 'AssetTypeRequired'
-  | 'WalletRequired'
-  | 'PeriodRequired'
-  | 'AmountNotPositive'
-  | 'AmountTooLarge'
-  | 'FutureDate'
-  | 'PeriodClosed'
-  | PostingError;
+  | SpendingError;
 
 /**
  * Saves an outbound transaction and its Posting, both or neither, and returns the transaction's
@@ -55,24 +46,6 @@ export function recordOutbound(
     });
     return posted.ok ? ok(id) : posted;
   });
-}
-
-/** The Budget Period the tag counts against. Throws when the tagged record doesn't exist. */
-function taggedPeriod(
-  { budgetPeriods, subPeriods }: Repositories,
-  tag: PeriodTag,
-): BudgetPeriod {
-  let periodId: BudgetPeriodId;
-  if (tag.budgetPeriodId === undefined) {
-    const subPeriod = subPeriods.get(tag.subPeriodId);
-    if (!subPeriod) throw new Error(`Sub-Period ${tag.subPeriodId} does not exist`);
-    periodId = subPeriod.budgetPeriodId;
-  } else {
-    periodId = tag.budgetPeriodId;
-  }
-  const period = budgetPeriods.get(periodId);
-  if (!period) throw new Error(`Budget Period ${periodId} does not exist`);
-  return period;
 }
 
 /** The details of the input's type with their text trimmed, or the missing required one. */
@@ -112,12 +85,8 @@ function checkDetails(input: CreateOutbound): Result<NewTypeDetails, OutboundErr
 function checkOutbound(input: CreateOutbound, now: Date): Result<NewOutbound, OutboundError> {
   const details = checkDetails(input);
   if (!details.ok) return details;
-  const { walletId, tag, amount, transactionDate } = input;
-  if (walletId === null) return err('WalletRequired');
-  if (tag === null) return err('PeriodRequired');
-  if (amount <= 0) return err('AmountNotPositive');
-  if (amount > MAX_AMOUNT) return err('AmountTooLarge');
-  if (transactionDate > toTransactionDate(now)) return err('FutureDate');
+  const spending = checkSpending(input, now);
+  if (!spending.ok) return spending;
 
-  return ok({ ...details.value, amount, walletId, transactionDate, tag });
+  return ok({ ...details.value, ...spending.value });
 }

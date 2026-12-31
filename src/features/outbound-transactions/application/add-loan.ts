@@ -4,8 +4,9 @@ import { isDueDay } from '@/shared/lib/day-due';
 import { toTransactionDate } from '@/shared/lib/local-date';
 import { err, ok, type Result } from '@/shared/lib/result';
 
-import { isInterestRate, isTerm, loanStanding, principalOwedAfter } from '../domain/loan.rules';
+import { isInterestRate, isTerm, principalOwedAfter } from '../domain/loan.rules';
 import type { CreateLoan } from '../domain/loan.schema';
+import { standingLoan } from './get-loan';
 import type { NewLoan, UnitOfWork } from './ports';
 
 export type LoanError =
@@ -80,10 +81,10 @@ export function addLoan(
   if (!checked.ok) return checked;
   const added = checked.value;
 
-  return unitOfWork.run<LoanId, LoanError>(({ loans }) => {
-    const isTaken = loans
+  return unitOfWork.run<LoanId, LoanError>((repositories) => {
+    const isTaken = repositories.loans
       .listNamed(added.name)
-      .some((named) => !loanStanding(named, toTransactionDate(now)).isSettled);
-    return isTaken ? err('NameTaken') : ok(loans.insert(added));
+      .some((named) => !standingLoan(repositories, named, now).isSettled);
+    return isTaken ? err('NameTaken') : ok(repositories.loans.insert(added));
   });
 }

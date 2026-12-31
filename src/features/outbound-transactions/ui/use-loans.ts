@@ -4,6 +4,7 @@ import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
 import { addLoan } from '../application/add-loan';
 import { getLoan, type StandingLoan } from '../application/get-loan';
+import { listLoanPayments, type LoanPayment } from '../application/list-loan-payments';
 import { listLoans } from '../application/list-loans';
 import type { CreateLoan } from '../domain/loan.schema';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
@@ -20,6 +21,15 @@ export function useLoan(id: number): StandingLoan | null {
   return useSavedData(() => {
     const loanId = LoanIdSchema.safeParse(id);
     return loanId.success ? getLoan(createRepositories(database), loanId.data) : null;
+  });
+}
+
+/** The payments of the Loan with this id, newest first. Updates after every save. */
+export function useLoanPayments(id: number): LoanPayment[] {
+  const database = useDatabase();
+  return useSavedData(() => {
+    const loanId = LoanIdSchema.safeParse(id);
+    return loanId.success ? listLoanPayments(createRepositories(database), loanId.data) : [];
   });
 }
 

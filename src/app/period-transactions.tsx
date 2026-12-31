@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useBudgetPeriod } from '@/features/budgets-and-periods/ui/use-budget-periods';
 import { formatMonth } from '@/features/budgets-and-periods/ui/month';
 import { createRepositories } from '@/features/outbound-transactions/infrastructure/unit-of-work';
+import { spendingHref } from '@/features/outbound-transactions/ui/spending-href';
 import { SpendingList } from '@/features/outbound-transactions/ui/spending-list';
 import { findSpendingPart } from '@/features/outbound-transactions/ui/spending-part';
 import { useSpendingDays } from '@/features/outbound-transactions/ui/use-outbound';
@@ -25,9 +26,7 @@ export default function PeriodTransactionsScreen() {
       heading={found.heading}
       days={days}
       currency={currency}
-      onOpen={(transactionId) =>
-        router.push({ pathname: '/transaction/[id]', params: { id: transactionId } })
-      }
+      onOpen={(transaction) => router.push(spendingHref(transaction))}
     />
   );
 }

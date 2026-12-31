@@ -9,8 +9,8 @@ import { outboundEntries, type OutboundLegs } from '../domain/outbound.rules';
 import type { Repositories } from './ports';
 
 /**
- * What saving a transaction of this amount would do to the Wallet, or why the Wallet would
- * refuse it. Saves nothing.
+ * What saving a transaction or a Debt Payment of this amount would do to the Wallet, or why the
+ * Wallet would refuse it. Saves nothing.
  */
 export function previewOutbound(
   repositories: Repositories,

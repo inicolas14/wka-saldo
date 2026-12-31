@@ -4,7 +4,6 @@ import { Button, Text, YStack } from 'tamagui';
 
 import { formatMonth, monthName } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
-import type { OutboundId } from '@/shared/domain/ids';
 import { formatMoney } from '@/shared/domain/money';
 import { formatTransactionDate } from '@/shared/lib/local-date';
 import { AmountRow } from '@/shared/ui/amount-row';
@@ -13,6 +12,7 @@ import { DetailRow } from '@/shared/ui/detail-row';
 import type { DatedBill, StoppedBill } from '../application/get-bill';
 import type { ListedOutbound } from '../application/ports';
 import { dueMonthsOfYear } from '../domain/bill.rules';
+import type { SpendingRef } from '../domain/outbound.schema';
 import { BILL_REPEAT_LABELS } from './bill-repeat-labels';
 
 type BillDetailProps = {
@@ -21,7 +21,7 @@ type BillDetailProps = {
   payments: ListedOutbound[];
   currency: Currency;
   onPay: () => void;
-  onOpenPayment: (id: OutboundId) => void;
+  onOpenPayment: (payment: SpendingRef) => void;
   /** Shown under the details. */
   actions?: ReactNode;
 };
@@ -90,7 +90,7 @@ export function BillDetail({
         </Text>
       }
       renderItem={({ item }) => (
-        <PaymentRow payment={item} currency={currency} onPress={() => onOpenPayment(item.id)} />
+        <PaymentRow payment={item} currency={currency} onPress={() => onOpenPayment(item)} />
       )}
     />
   );

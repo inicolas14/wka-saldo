@@ -6,11 +6,11 @@ import { absMoney, formatMoney } from '@/shared/domain/money';
 import type { Money } from '@/shared/domain/money.schema';
 import { WarningText } from '@/shared/ui/form-field';
 
-import type { OutboundType } from '../domain/outbound.schema';
+import type { SpendingType } from '../domain/outbound.schema';
 import { useOutboundPreview } from './use-outbound';
 
 type SpendingPreviewProps = {
-  type: OutboundType;
+  type: SpendingType;
   walletId: WalletId | null;
   amount: Money;
   currency: Currency;

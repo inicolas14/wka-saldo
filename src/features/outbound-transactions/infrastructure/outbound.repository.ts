@@ -1,15 +1,23 @@
-import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
+import { ledgerPosting } from '@/features/wallets-and-ledger/infrastructure/ledger.table';
 import { wallet } from '@/features/wallets-and-ledger/infrastructure/wallet.table';
-import type { BudgetPeriodId, OutboundId } from '@/shared/domain/ids';
+import type { BudgetPeriodId, OutboundId, SubPeriodId } from '@/shared/domain/ids';
+import { addMoney } from '@/shared/domain/money';
 import type { Money } from '@/shared/domain/money.schema';
 import type { Database } from '@/shared/infrastructure/db/database';
 
-import type { NewOutbound, OutboundRepository } from '../application/ports';
-import type { SpendingScope } from '../domain/tagging.rules';
+import type {
+  ListedOutbound,
+  NewOutbound,
+  OutboundRepository,
+  TagTotal,
+} from '../application/ports';
 import { bill } from './bill.table';
+import { amountColumn, listPaymentSpending } from './debt-payment.repository';
+import { debtPayment } from './debt-payment.table';
 import {
   discretionaryExpense,
   financialOut,
@@ -17,6 +25,7 @@ import {
   outboundTransaction,
   variableExpense,
 } from './outbound.table';
+import { countedIn, inScope, postingOf } from './spending-rows';
 
 /**
  * The columns of a listed transaction, from the transaction joined to its Wallet, to the Bill of
@@ -57,40 +66,72 @@ function insertDetails(database: Database, outboundId: OutboundId, outbound: New
   }
 }
 
-/** The listed transactions that are not voided and meet the condition, newest first. */
+/**
+ * The transaction rows that are not voided and meet the condition, each with the id of its
+ * Posting.
+ */
 function listWhere(database: Database, condition: SQL | undefined) {
   return database
-    .select(listedColumns)
+    .select({ ...listedColumns, postingId: ledgerPosting.id })
     .from(outboundTransaction)
     .innerJoin(wallet, eq(wallet.id, outboundTransaction.walletId))
     .leftJoin(fixedExpense, eq(fixedExpense.outboundId, outboundTransaction.id))
     .leftJoin(bill, eq(bill.id, fixedExpense.billId))
     .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))
+    .innerJoin(ledgerPosting, postingOf('Outbound', outboundTransaction.id))
     .where(and(eq(outboundTransaction.isVoided, false), condition))
-    .orderBy(desc(outboundTransaction.transactionDate), desc(outboundTransaction.id))
     .all();
 }
 
-/** Matches what is tagged to the Budget Period or to one of its Sub-Periods. */
-function countedIn(database: Database, budgetPeriodId: BudgetPeriodId) {
-  return or(
-    eq(outboundTransaction.budgetPeriodId, budgetPeriodId),
-    inArray(
-      outboundTransaction.subPeriodId,
-      database
-        .select({ id: subPeriod.id })
-        .from(subPeriod)
-        .where(eq(subPeriod.budgetPeriodId, budgetPeriodId)),
-    ),
-  );
+/**
+ * The rows as one list, newest first: by date, then by Posting id, which rises in the
+ * order they were saved.
+ */
+function newestFirst(rows: (ListedOutbound & { postingId: number })[]): ListedOutbound[] {
+  return rows
+    .sort(
+      (first, second) =>
+        second.date.localeCompare(first.date) || second.postingId - first.postingId,
+    )
+    .map(({ postingId, ...listed }) => listed);
 }
 
-/** Matches the transactions of this part of the spending. */
-function inScope(database: Database, { totalOf, tag }: SpendingScope) {
-  if (totalOf !== undefined) return countedIn(database, totalOf);
-  return tag.budgetPeriodId === undefined
-    ? eq(outboundTransaction.subPeriodId, tag.subPeriodId)
-    : eq(outboundTransaction.budgetPeriodId, tag.budgetPeriodId);
+/** The totals added up into one for each tag. */
+function sumByTag(totals: TagTotal[]): TagTotal[] {
+  const byTag = new Map<SubPeriodId | null, Money>();
+  for (const { subPeriodId, total } of totals) {
+    const sum = byTag.get(subPeriodId);
+    byTag.set(subPeriodId, sum === undefined ? total : addMoney(sum, total));
+  }
+  return [...byTag].map(([subPeriodId, total]) => ({ subPeriodId, total }));
+}
+
+/** The totals of each tag counted in the Budget Period, from the transaction rows and payments. */
+function totalsByTag(database: Database, budgetPeriodId: BudgetPeriodId): TagTotal[] {
+  const transactions = database
+    .select({
+      subPeriodId: outboundTransaction.subPeriodId,
+      total: sql<Money>`sum(${outboundTransaction.amount})`,
+    })
+    .from(outboundTransaction)
+    .where(
+      and(
+        eq(outboundTransaction.isVoided, false),
+        countedIn(database, outboundTransaction, budgetPeriodId),
+      ),
+    )
+    .groupBy(outboundTransaction.subPeriodId)
+    .all();
+  const payments = database
+    .select({
+      subPeriodId: debtPayment.subPeriodId,
+      total: sql<Money>`sum(${amountColumn})`,
+    })
+    .from(debtPayment)
+    .where(and(eq(debtPayment.isVoided, false), countedIn(database, debtPayment, budgetPeriodId)))
+    .groupBy(debtPayment.subPeriodId)
+    .all();
+  return sumByTag([...transactions, ...payments]);
 }
 
 export function createOutboundRepository(database: Database): OutboundRepository {
@@ -106,27 +147,27 @@ export function createOutboundRepository(database: Database): OutboundRepository
       insertDetails(database, id, outbound);
       return id;
     },
-    list: (type) => listWhere(database, type && eq(outboundTransaction.type, type)),
-    listWithin: (scope) => listWhere(database, inScope(database, scope)),
-    listForBill: (billId) => listWhere(database, eq(fixedExpense.billId, billId)),
+    list: (type) => {
+      if (type === 'DebtPayment') return newestFirst(listPaymentSpending(database, undefined));
+      if (type) return newestFirst(listWhere(database, eq(outboundTransaction.type, type)));
+      return newestFirst([
+        ...listWhere(database, undefined),
+        ...listPaymentSpending(database, undefined),
+      ]);
+    },
+    listWithin: (scope) =>
+      newestFirst([
+        ...listWhere(database, inScope(database, outboundTransaction, scope)),
+        ...listPaymentSpending(database, inScope(database, debtPayment, scope)),
+      ]),
+    listForBill: (billId) => newestFirst(listWhere(database, eq(fixedExpense.billId, billId))),
     billHasPayments: (billId) =>
       database
         .select({ outboundId: fixedExpense.outboundId })
         .from(fixedExpense)
         .where(eq(fixedExpense.billId, billId))
         .get() !== undefined,
-    totalsByTag: (budgetPeriodId) =>
-      database
-        .select({
-          subPeriodId: outboundTransaction.subPeriodId,
-          total: sql<Money>`sum(${outboundTransaction.amount})`,
-        })
-        .from(outboundTransaction)
-        .where(
-          and(eq(outboundTransaction.isVoided, false), countedIn(database, budgetPeriodId)),
-        )
-        .groupBy(outboundTransaction.subPeriodId)
-        .all(),
+    totalsByTag: (budgetPeriodId) => totalsByTag(database, budgetPeriodId),
     get: (id) =>
       database
         .select({

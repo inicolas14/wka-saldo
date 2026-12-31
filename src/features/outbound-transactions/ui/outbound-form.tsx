@@ -7,8 +7,8 @@ import { z } from 'zod';
 
 import { describePostingError } from '@/features/wallets-and-ledger/ui/posting-error';
 import type { Currency } from '@/shared/domain/currency';
-import type { BillId, WalletId } from '@/shared/domain/ids';
-import { parseMoney, toAmountText } from '@/shared/domain/money';
+import type { BillId, LoanId, WalletId } from '@/shared/domain/ids';
+import { addMoney, formatMoney, parseMoney, toAmountText } from '@/shared/domain/money';
 import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { toTransactionDate } from '@/shared/lib/local-date';
@@ -17,6 +17,7 @@ import { AmountInput } from '@/shared/ui/amount-input';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Choice } from '@/shared/ui/choice';
 import { DateChoice } from '@/shared/ui/date-choice';
+import { DetailRow } from '@/shared/ui/detail-row';
 import { Field } from '@/shared/ui/form-field';
 import {
   CHOOSE_WALLET_MESSAGE,
@@ -24,29 +25,34 @@ import {
   WalletPicker,
 } from '@/shared/ui/wallet-picker';
 
+import type { StandingLoan } from '../application/get-loan';
+import type { DebtPaymentError } from '../application/record-debt-payment';
 import type { OutboundError } from '../application/record-outbound';
 import type { Bill } from '../domain/bill.schema';
+import { suggestedSplit } from '../domain/loan.rules';
+import type { CreateDebtPayment } from '../domain/loan.schema';
 import {
   AssetTypeSchema,
   type AssetType,
   type CreateOutbound,
-  type RecordableType,
+  type SpendingType,
 } from '../domain/outbound.schema';
 import { suggestedTag, type PeriodTag, type TaggablePeriod } from '../domain/tagging.rules';
-import { BillField } from './bill-field';
 import { RECORDABLE_TYPES } from './outbound-type-labels';
 import { PaidBillNote } from './paid-bill-note';
 import { PeriodField } from './period-field';
+import { RecordField } from './record-field';
 import { SpendingPreview } from './spending-preview';
 
 const BILL_REQUIRED = 'Choose a Bill.';
+const LOAN_REQUIRED = 'Choose a Loan.';
 const NAME_REQUIRED = 'Enter a name.';
 const TARGET_ASSET_REQUIRED = 'Enter where the money went.';
 const ASSET_TYPE_REQUIRED = 'Choose an asset type.';
 const PERIOD_REQUIRED = 'Choose a Budget Period.';
 
 /** Whether a transaction of this type has a name the user enters. */
-const hasName = (type: RecordableType | null) => type === 'Variable' || type === 'Discretionary';
+const hasName = (type: SpendingType | null) => type === 'Variable' || type === 'Discretionary';
 
 /** Runs a check even while other fields are invalid. */
 const ALWAYS = () => true;
@@ -54,8 +60,12 @@ const ALWAYS = () => true;
 const formSchema = z
   .object({
     /** Null until the user picks a type. */
-    type: z.custom<RecordableType | null>(),
+    type: z.custom<SpendingType | null>(),
     billId: z.custom<BillId | null>(),
+    loanId: z.custom<LoanId | null>(),
+    principal: z.string(),
+    interest: z.string(),
+    isExtra: z.boolean(),
     name: z.string(),
     merchant: z.string(),
     isEssential: z.boolean(),
@@ -71,6 +81,11 @@ const formSchema = z
   .refine(({ type, billId }) => type !== 'Fixed' || billId !== null, {
     path: ['billId'],
     message: BILL_REQUIRED,
+    when: ALWAYS,
+  })
+  .refine(({ type, loanId }) => type !== 'DebtPayment' || loanId !== null, {
+    path: ['loanId'],
+    message: LOAN_REQUIRED,
     when: ALWAYS,
   })
   .refine(({ type, name }) => !hasName(type) || name.trim() !== '', {
@@ -137,10 +152,57 @@ function TextField({
   );
 }
 
+type MoneyFieldProps = {
+  control: Control<FormValues, unknown, z.output<typeof formSchema>>;
+  name: 'amount' | 'principal' | 'interest';
+  label: string;
+  currency: Currency;
+  error?: string;
+  /** Called after the text changes. */
+  onEdit?: () => void;
+};
+
+/** An amount input for one of the form's amounts, under its label and the currency's symbol. */
+function MoneyField({ control, name, label, currency, error, onEdit }: MoneyFieldProps) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <Field label={`${label} (${currency.symbol})`} error={error}>
+          <AmountInput
+            label={label}
+            currency={currency}
+            value={field.value}
+            onChangeText={(text) => {
+              field.onChange(text);
+              onEdit?.();
+            }}
+            onBlur={field.onBlur}
+          />
+        </Field>
+      )}
+    />
+  );
+}
+
 /** The message for a refused transaction, and the field it belongs under. */
-function describeError(error: OutboundError, currency: Currency): [FailedField, string] {
+function describeError(
+  error: OutboundError | DebtPaymentError,
+  type: SpendingType,
+  currency: Currency,
+): [FailedField, string] {
   if (typeof error !== 'string') return ['walletId', describePostingError(error, currency)];
+  const amountField = type === 'DebtPayment' ? 'principal' : 'amount';
   switch (error) {
+    case 'LoanRequired':
+      return ['loanId', LOAN_REQUIRED];
+    case 'LoanSettled':
+      return ['loanId', 'This Loan is settled. Choose another one.'];
+    case 'DateBeforeLoan':
+      return ['transactionDate', "The date can't be before the Loan started."];
+    case 'PrincipalAboveOwed':
+      return ['principal', "Principal can't be more than what is still owed."];
     case 'BillRequired':
       return ['billId', BILL_REQUIRED];
     case 'BillStopped':
@@ -157,10 +219,15 @@ function describeError(error: OutboundError, currency: Currency): [FailedField, 
       return ['tag', PERIOD_REQUIRED];
     case 'PeriodClosed':
       return ['tag', 'This Budget Period is closed. Choose another one.'];
-    case 'AmountNotPositive':
-      return ['amount', 'Enter an amount above zero.'];
+    case 'AmountNotPositive': {
+      const message =
+        type === 'DebtPayment'
+          ? 'Enter a principal or interest above zero.'
+          : 'Enter an amount above zero.';
+      return [amountField, message];
+    }
     case 'AmountTooLarge':
-      return ['amount', 'This amount is too large.'];
+      return [amountField, 'This amount is too large.'];
     case 'FutureDate':
       return ['transactionDate', "The date can't be in the future."];
   }
@@ -176,9 +243,16 @@ type OutboundFormProps = {
   bills: Bill[];
   /** A Bill the form starts out paying. */
   initialBill?: Bill;
-  onSubmit: (input: CreateOutbound) => Result<unknown, OutboundError>;
+  /** Every Loan. A Settled one is not offered. */
+  loans: StandingLoan[];
+  /** An unsettled Loan the form starts out paying. */
+  initialLoan?: StandingLoan;
+  onSubmit: (
+    input: CreateOutbound | CreateDebtPayment,
+  ) => Result<unknown, OutboundError | DebtPaymentError>;
   onCreatePeriod: () => void;
   onAddBill: () => void;
+  onAddLoan: () => void;
   onSaved: () => void;
 };
 
@@ -187,8 +261,11 @@ type OutboundFormProps = {
  * those shared by all. Changing the type keeps the shared ones. The Budget Period or Sub-Period
  * follows the date until the user picks one, and with none open `onCreatePeriod` is offered.
  * Choosing a Bill for a Fixed Expense puts its usual amount in the amount, and with no Bills
- * `onAddBill` is offered. With `initialBill` the form starts as a payment of it. A refusal from
- * `onSubmit` is shown on the fields, and `onSaved` is called once it is saved.
+ * `onAddBill` is offered. With `initialBill` the form starts as a payment of it. A Debt Payment
+ * has a principal and an interest in place of the amount, both filled with the suggested parts when
+ * a Loan is chosen, and with no Loans `onAddLoan` is offered. With `initialLoan` the form starts as
+ * a payment of it. A refusal from `onSubmit` is shown on the fields, and `onSaved` is called once
+ * it is saved.
  */
 export function OutboundForm({
   currency,
@@ -196,12 +273,22 @@ export function OutboundForm({
   periods,
   bills,
   initialBill,
+  loans,
+  initialLoan,
   onSubmit,
   onCreatePeriod,
   onAddBill,
+  onAddLoan,
   onSaved,
 }: OutboundFormProps) {
   const usualAmountText = (bill: Bill) => toAmountText(bill.usualAmount, currency.decimals);
+  const suggestedTexts = (loan: StandingLoan) => {
+    const { principal, interest } = suggestedSplit(loan, loan);
+    return {
+      principal: toAmountText(principal, currency.decimals),
+      interest: toAmountText(interest, currency.decimals),
+    };
+  };
   const {
     control,
     handleSubmit,
@@ -212,8 +299,11 @@ export function OutboundForm({
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      type: initialBill ? 'Fixed' : null,
+      type: initialBill ? 'Fixed' : initialLoan ? 'DebtPayment' : null,
       billId: initialBill?.id ?? null,
+      loanId: initialLoan?.id ?? null,
+      ...(initialLoan ? suggestedTexts(initialLoan) : { principal: '', interest: '' }),
+      isExtra: false,
       name: '',
       merchant: '',
       isEssential: true,
@@ -227,28 +317,40 @@ export function OutboundForm({
     },
   });
   const [isSaved, setIsSaved] = useState(false);
-  const [type, billId, walletId, amount, transactionDate, pickedTag] = useWatch({
+  const [type, billId, loanId, walletId, transactionDate, pickedTag] = useWatch({
     control,
-    name: ['type', 'billId', 'walletId', 'amount', 'transactionDate', 'tag'],
+    name: ['type', 'billId', 'loanId', 'walletId', 'transactionDate', 'tag'],
+  });
+  const [amount, principal, interest] = useWatch({
+    control,
+    name: ['amount', 'principal', 'interest'],
   });
 
   const chosenBill = bills.find((bill) => bill.id === billId);
+  const payableLoans = loans.filter((loan) => !loan.isSettled || loan.id === loanId);
   const date = TransactionDateSchema.parse(transactionDate);
   const tag = pickedTag ?? suggestedTag(periods, date);
   const toAmount = (text: string): Money => parseMoney(text, currency.decimals) ?? ZERO_MONEY;
+  const paid = addMoney(toAmount(principal), toAmount(interest));
   // Removes the period's error whenever the chosen or suggested period changes.
   useEffect(() => clearErrors('tag'), [tag?.budgetPeriodId, tag?.subPeriodId, clearErrors]);
 
   const save = handleSubmit((values) => {
     if (isSaved || values.type === null) return;
-    const result = onSubmit({
-      ...values,
-      type: values.type,
-      amount: toAmount(values.amount),
-      tag,
-    });
+    const { type } = values;
+    const result = onSubmit(
+      type === 'DebtPayment'
+        ? {
+            ...values,
+            type,
+            principal: toAmount(values.principal),
+            interest: toAmount(values.interest),
+            tag,
+          }
+        : { ...values, type, amount: toAmount(values.amount), tag },
+    );
     if (!result.ok) {
-      const [field, message] = describeError(result.error, currency);
+      const [field, message] = describeError(result.error, type, currency);
       setError(field, { message });
       return;
     }
@@ -287,22 +389,51 @@ export function OutboundForm({
                   control={control}
                   name="billId"
                   render={({ field }) => (
-                    <BillField
-                      bills={bills}
-                      billId={field.value}
+                    <RecordField
+                      label="Bill"
+                      records={bills}
+                      chosenId={field.value}
                       error={errors.billId?.message}
+                      emptyMessage="You have no Bills to pay. Add one to record paying it."
+                      addLabel="Add a Bill"
                       onChange={(bill) => {
                         if (bill.id === field.value) return;
                         clearErrors(['billId', 'amount']);
                         field.onChange(bill.id);
                         setValue('amount', usualAmountText(bill));
                       }}
-                      onAddBill={onAddBill}
+                      onAdd={onAddBill}
                     />
                   )}
                 />
                 {!isSaved && chosenBill && <PaidBillNote bill={chosenBill} paidOn={date} />}
               </>
+            )}
+
+            {type === 'DebtPayment' && (
+              <Controller
+                control={control}
+                name="loanId"
+                render={({ field }) => (
+                  <RecordField
+                    label="Loan"
+                    records={payableLoans}
+                    chosenId={field.value}
+                    error={errors.loanId?.message}
+                    emptyMessage="You have no Loans to pay. Add one to record paying it."
+                    addLabel="Add a Loan"
+                    onChange={(loan) => {
+                      if (loan.id === field.value) return;
+                      clearErrors(['loanId', 'principal']);
+                      field.onChange(loan.id);
+                      const texts = suggestedTexts(loan);
+                      setValue('principal', texts.principal);
+                      setValue('interest', texts.interest);
+                    }}
+                    onAdd={onAddLoan}
+                  />
+                )}
+              />
             )}
 
             {hasName(type) && (
@@ -376,21 +507,44 @@ export function OutboundForm({
               </>
             )}
 
-            <Controller
-              control={control}
-              name="amount"
-              render={({ field }) => (
-                <Field label={`Amount (${currency.symbol})`} error={errors.amount?.message}>
-                  <AmountInput
-                    label="Amount"
-                    currency={currency}
-                    value={field.value}
-                    onChangeText={field.onChange}
-                    onBlur={field.onBlur}
-                  />
-                </Field>
-              )}
-            />
+            {type === 'DebtPayment' ? (
+              <>
+                <MoneyField
+                  control={control}
+                  name="principal"
+                  label="Principal"
+                  currency={currency}
+                  error={errors.principal?.message}
+                />
+                <MoneyField
+                  control={control}
+                  name="interest"
+                  label="Interest and charges"
+                  currency={currency}
+                  onEdit={() => clearErrors('principal')}
+                />
+                <DetailRow label="Total" value={formatMoney(paid, currency)} />
+                <Controller
+                  control={control}
+                  name="isExtra"
+                  render={({ field }) => (
+                    <Checkbox
+                      label="Extra payment"
+                      checked={field.value}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              </>
+            ) : (
+              <MoneyField
+                control={control}
+                name="amount"
+                label="Amount"
+                currency={currency}
+                error={errors.amount?.message}
+              />
+            )}
 
             <Controller
               control={control}
@@ -412,7 +566,7 @@ export function OutboundForm({
               <SpendingPreview
                 type={type}
                 walletId={walletId}
-                amount={toAmount(amount)}
+                amount={type === 'DebtPayment' ? paid : toAmount(amount)}
                 currency={currency}
               />
             )}

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { BillActions } from '@/features/outbound-transactions/ui/bill-actions';
 import { BillDetail } from '@/features/outbound-transactions/ui/bill-detail';
+import { spendingHref } from '@/features/outbound-transactions/ui/spending-href';
 import {
   useBill,
   useBillChanges,
@@ -28,9 +29,7 @@ export default function BillScreen() {
       payments={payments}
       currency={currency}
       onPay={() => router.push({ pathname: '/add-transaction', params: { billId: bill.id } })}
-      onOpenPayment={(paymentId) =>
-        router.push({ pathname: '/transaction/[id]', params: { id: paymentId } })
-      }
+      onOpenPayment={(payment) => router.push(spendingHref(payment))}
       actions={
         <BillActions
           bill={bill}

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { OutboundList, type TypeFilter } from '@/features/outbound-transactions/ui/outbound-list';
+import { spendingHref } from '@/features/outbound-transactions/ui/spending-href';
 import { useOutboundDays } from '@/features/outbound-transactions/ui/use-outbound';
 import { useCurrency } from '@/features/wallets-and-ledger/ui/use-currency';
 import { EmptyState } from '@/shared/ui/empty-state';
@@ -38,7 +39,7 @@ export default function TransactionsScreen() {
       onAdd={addTransaction}
       onOpenBills={openBills}
       onOpenLoans={openLoans}
-      onOpen={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })}
+      onOpen={(transaction) => router.push(spendingHref(transaction))}
     />
   );
 }
