@@ -1,5 +1,5 @@
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
-import type { BudgetPeriodId } from '@/shared/domain/ids';
+import type { BudgetPeriodId, SubPeriodId } from '@/shared/domain/ids';
 
 import type {
   BudgetPeriod,
@@ -30,6 +30,7 @@ export interface BudgetPeriodRepository {
 export interface SubPeriodRepository {
   /** Saves these blocks as the period's Sub-Periods. */
   insert(budgetPeriodId: BudgetPeriodId, blocks: PeriodDates[]): void;
+  get(id: SubPeriodId): SubPeriod | null;
   /** The period's Sub-Periods, the earliest first. */
   list(budgetPeriodId: BudgetPeriodId): SubPeriod[];
   /** Removes all of the period's Sub-Periods. */

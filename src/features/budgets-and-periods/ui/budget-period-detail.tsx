@@ -13,7 +13,7 @@ import type { CloseBudgetPeriodError } from '../application/close-budget-period'
 import type { OpenedBudgetPeriod, OpenedSubPeriod } from '../application/get-budget-period';
 import type { SetUseSplitNextMonthError } from '../application/set-use-split-next-month';
 import type { Split, SplitChoice } from '../domain/budget-period.schema';
-import { formatMonth } from './month';
+import { formatDays, formatMonth } from './month';
 import { formatPeriodLabel } from './period-label';
 import { formatSplit } from './split';
 import { SplitField, SplitLengthField, USE_SPLIT_NEXT_MONTH_LABEL } from './split-fields';
@@ -168,9 +168,8 @@ function SubPeriodList({ subPeriods }: { subPeriods: OpenedSubPeriod[] }) {
 
 /** One Sub-Period's days, read out as a single item. */
 function SubPeriodRow({ subPeriod }: { subPeriod: OpenedSubPeriod }) {
-  const { startDate, endDate, isToday } = subPeriod;
-  const start = formatTransactionDate(startDate);
-  const days = startDate === endDate ? start : `${start} to ${formatTransactionDate(endDate)}`;
+  const { isToday } = subPeriod;
+  const days = formatDays(subPeriod);
 
   return (
     <XStack

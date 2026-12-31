@@ -14,6 +14,7 @@ export function createSubPeriodRepository(database: Database): SubPeriodReposito
         .values(blocks.map((dates) => ({ budgetPeriodId, ...dates })))
         .run();
     },
+    get: (id) => database.select().from(subPeriod).where(eq(subPeriod.id, id)).get() ?? null,
     list: (budgetPeriodId) =>
       database
         .select()
