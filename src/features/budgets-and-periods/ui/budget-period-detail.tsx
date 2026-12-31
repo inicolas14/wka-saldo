@@ -5,6 +5,7 @@ import { Button, Text, XStack, YStack } from 'tamagui';
 import { formatTransactionDate } from '@/shared/lib/local-date';
 import type { Result } from '@/shared/lib/result';
 import { Checkbox } from '@/shared/ui/checkbox';
+import { DetailRow } from '@/shared/ui/detail-row';
 import { ErrorText } from '@/shared/ui/form-field';
 
 import type { ChangeSplitError } from '../application/change-split';
@@ -148,19 +149,6 @@ function SplitControls({
         </Text>
       )}
     </>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <XStack accessible justify="space-between" gap={12}>
-      <Text fontSize={16} color="color-8">
-        {label}
-      </Text>
-      <Text fontSize={16} color="color">
-        {value}
-      </Text>
-    </XStack>
   );
 }
 
