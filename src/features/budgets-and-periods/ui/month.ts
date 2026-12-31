@@ -18,9 +18,14 @@ const MONTH_NAMES = [
   'December',
 ];
 
+/** The name of the month, such as "December" for 12. */
+export function monthName(month: number): string {
+  return MONTH_NAMES[month - 1];
+}
+
 /** The month as shown to the user, such as "December 2026". */
 export function formatMonth({ month, year }: CalendarMonth): string {
-  return `${MONTH_NAMES[month - 1]} ${year}`;
+  return `${monthName(month)} ${year}`;
 }
 
 /** The date without its year, such as "Jan 3". */
