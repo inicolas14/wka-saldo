@@ -13,10 +13,11 @@ import { AmountInput } from '@/shared/ui/amount-input';
 import { Choice } from '@/shared/ui/choice';
 import { DateChoice } from '@/shared/ui/date-choice';
 import { ErrorText, Field } from '@/shared/ui/form-field';
+import { NameField } from '@/shared/ui/name-field';
 
 import type { OpenWalletError } from '../application/open-wallet';
 import { WalletTypeSchema, type CreateWallet } from '../domain/wallet.schema';
-import { NAME_ERROR_MESSAGES, WalletNameField, walletNameFieldSchema } from './wallet-name-field';
+import { NAME_ERROR_MESSAGES, walletNameFieldSchema } from './wallet-name';
 import { WALLET_TYPE_LABELS } from './wallet-type-labels';
 
 const formSchema = z.object({
@@ -118,7 +119,7 @@ export function WalletForm({ currency, onSubmit, onSaved }: WalletFormProps) {
           control={control}
           name="name"
           render={({ field }) => (
-            <WalletNameField
+            <NameField
               value={field.value}
               onChangeText={field.onChange}
               onBlur={field.onBlur}
