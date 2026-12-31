@@ -1,44 +1,101 @@
-import { ScrollView } from 'react-native';
-import { Text, YStack } from 'tamagui';
+import { FlatList, StyleSheet } from 'react-native';
+import { Button, Text, YStack } from 'tamagui';
 
-import { monthName } from '@/features/budgets-and-periods/ui/month';
+import { formatMonth, monthName } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
+import type { OutboundId } from '@/shared/domain/ids';
 import { formatMoney } from '@/shared/domain/money';
 import { formatTransactionDate } from '@/shared/lib/local-date';
+import { AmountRow } from '@/shared/ui/amount-row';
 import { DetailRow } from '@/shared/ui/detail-row';
 
 import type { DatedBill } from '../application/get-bill';
+import type { ListedOutbound } from '../application/ports';
 import { dueMonthsOfYear } from '../domain/bill.rules';
 import { BILL_REPEAT_LABELS } from './bill-repeat-labels';
 
 type BillDetailProps = {
   bill: DatedBill;
+  /** The Bill's payments, newest first. */
+  payments: ListedOutbound[];
   currency: Currency;
+  onPay: () => void;
+  onOpenPayment: (id: OutboundId) => void;
 };
 
 /**
- * A Bill's name above its details. A provider left empty is not shown, and the months it is due
- * in are shown only when it isn't monthly.
+ * A Bill's name above its details, whether its current due month is paid, and a button to pay it,
+ * followed by its payments in the order given. A provider left empty is not shown, and the months
+ * it is due in are shown only when it isn't monthly. Pressing a payment opens it.
  */
-export function BillDetail({ bill, currency }: BillDetailProps) {
-  const { name, provider, usualAmount, monthsBetween, dueDay, nextDueDate } = bill;
+export function BillDetail({ bill, payments, currency, onPay, onOpenPayment }: BillDetailProps) {
+  const { name, provider, usualAmount, monthsBetween, dueDay } = bill;
+  const { currentDueMonth, isPaid, nextDueDate } = bill;
   const dueMonths = dueMonthsOfYear(bill);
 
   return (
-    <ScrollView>
-      <YStack gap={12} p={16}>
-        <Text role="heading" fontSize={22} fontWeight="700" color="color">
-          {name}
+    <FlatList
+      data={payments}
+      keyExtractor={(payment) => String(payment.id)}
+      contentContainerStyle={styles.content}
+      ListHeaderComponent={
+        <YStack gap={12} pb={12}>
+          <Text role="heading" fontSize={22} fontWeight="700" color="color">
+            {name}
+          </Text>
+          {provider !== null && <DetailRow label="Provider" value={provider} />}
+          <DetailRow label="Usual amount" value={formatMoney(usualAmount, currency)} />
+          <DetailRow label="Repeats" value={BILL_REPEAT_LABELS[monthsBetween]} />
+          <DetailRow label="Due day" value={String(dueDay)} />
+          {dueMonths.length > 0 && (
+            <DetailRow label="Due in" value={dueMonths.map(monthName).join(', ')} />
+          )}
+          <DetailRow label={formatMonth(currentDueMonth)} value={isPaid ? 'Paid' : 'Not paid'} />
+          <DetailRow label="Next due" value={formatTransactionDate(nextDueDate)} />
+          <Button accessible onPress={onPay}>
+            Pay this Bill
+          </Button>
+          <Text role="heading" pt={8} fontSize={18} fontWeight="700" color="color">
+            Payments
+          </Text>
+        </YStack>
+      }
+      ListEmptyComponent={
+        <Text fontSize={16} color="color">
+          No payments yet.
         </Text>
-        {provider !== null && <DetailRow label="Provider" value={provider} />}
-        <DetailRow label="Usual amount" value={formatMoney(usualAmount, currency)} />
-        <DetailRow label="Repeats" value={BILL_REPEAT_LABELS[monthsBetween]} />
-        <DetailRow label="Due day" value={String(dueDay)} />
-        {dueMonths.length > 0 && (
-          <DetailRow label="Due in" value={dueMonths.map(monthName).join(', ')} />
-        )}
-        <DetailRow label="Next due" value={formatTransactionDate(nextDueDate)} />
-      </YStack>
-    </ScrollView>
+      }
+      renderItem={({ item }) => (
+        <PaymentRow payment={item} currency={currency} onPress={() => onOpenPayment(item.id)} />
+      )}
+    />
   );
 }
+
+function PaymentRow({
+  payment,
+  currency,
+  onPress,
+}: {
+  payment: ListedOutbound;
+  currency: Currency;
+  onPress: () => void;
+}) {
+  const { walletName, amount } = payment;
+  const date = formatTransactionDate(payment.date);
+
+  return (
+    <AmountRow
+      title={date}
+      details={[walletName]}
+      amount={amount}
+      currency={currency}
+      accessibilityLabel={`Payment, ${date}, ${walletName}, ${formatMoney(amount, currency)}`}
+      onPress={onPress}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16 },
+});

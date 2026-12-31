@@ -1,11 +1,12 @@
-import { FlatList, Pressable, StyleSheet } from 'react-native';
-import { Button, Text, XStack, YStack } from 'tamagui';
+import { FlatList, StyleSheet } from 'react-native';
+import { Button, YStack } from 'tamagui';
 
+import { formatMonth } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
 import type { BillId } from '@/shared/domain/ids';
 import { formatMoney } from '@/shared/domain/money';
 import { formatTransactionDate } from '@/shared/lib/local-date';
-import { MoneyText } from '@/shared/ui/money-text';
+import { AmountRow } from '@/shared/ui/amount-row';
 
 import type { DatedBill } from '../application/get-bill';
 
@@ -17,8 +18,8 @@ type BillListProps = {
 };
 
 /**
- * A button to add a Bill above each Bill's name, usual amount and next due date, in the order
- * given. Pressing a Bill opens it.
+ * A button to add a Bill above each Bill's name, usual amount, whether its current due month is
+ * paid and the next due date that isn't, in the order given. Pressing a Bill opens it.
  */
 export function BillList({ bills, currency, onAdd, onOpen }: BillListProps) {
   return (
@@ -51,31 +52,17 @@ function BillRow({
 }) {
   const { name, usualAmount } = bill;
   const due = formatTransactionDate(bill.nextDueDate);
+  const standing = `${formatMonth(bill.currentDueMonth)} ${bill.isPaid ? 'paid' : 'not paid'}`;
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${name}, ${formatMoney(usualAmount, currency)}, due ${due}`}
-      onPress={onPress}>
-      <XStack
-        minH={48}
-        py={12}
-        gap={12}
-        items="center"
-        justify="space-between"
-        borderTopWidth={1}
-        borderColor="border-color">
-        <YStack flex={1} gap={2}>
-          <Text fontSize={16} color="color">
-            {name}
-          </Text>
-          <Text fontSize={14} color="color-8">
-            Due {due}
-          </Text>
-        </YStack>
-        <MoneyText amount={usualAmount} currency={currency} fontSize={16} />
-      </XStack>
-    </Pressable>
+    <AmountRow
+      title={name}
+      details={[standing, `Due ${due}`]}
+      amount={usualAmount}
+      currency={currency}
+      accessibilityLabel={`${name}, ${formatMoney(usualAmount, currency)}, ${standing}, due ${due}`}
+      onPress={onPress}
+    />
   );
 }
 

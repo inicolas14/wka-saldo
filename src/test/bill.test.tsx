@@ -52,7 +52,7 @@ test('the user adds a yearly Bill from the Transactions tab and sees when it is 
 
   expect(screen).toHavePathname('/bills');
   expect(
-    screen.getByRole('button', { name: 'Car insurance, ₱12,000.00, due Wed Mar 10 2027' }),
+    screen.getByRole('button', { name: 'Car insurance, ₱12,000.00, March 2027 not paid, due Wed Mar 10 2027' }),
   ).toBeOnTheScreen();
 
   await press(/^Car insurance/);
@@ -64,6 +64,7 @@ test('the user adds a yearly Bill from the Transactions tab and sees when it is 
     'Repeats, Every year',
     'Due day, 10',
     'Due in, March',
+    'March 2027, Not paid',
     'Next due, Wed Mar 10 2027',
   ]);
 });
@@ -93,7 +94,9 @@ test('a Bill form left incomplete says what is missing and keeps what was typed'
   await press('Save');
 
   expect(
-    screen.getByRole('button', { name: 'Internet, ₱1,699.00, due Sun Feb 28 2027' }),
+    screen.getByRole('button', {
+      name: 'Internet, ₱1,699.00, November 2026 not paid, due Sun Feb 28 2027',
+    }),
   ).toBeOnTheScreen();
 });
 
