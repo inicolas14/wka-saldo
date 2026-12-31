@@ -62,6 +62,7 @@ export function createLedgerRepository(database: Database): LedgerRepository {
           id: ledgerEntry.id,
           date: ledgerPosting.transactionDate,
           sourceType: ledgerPosting.sourceType,
+          sourceId: ledgerPosting.sourceId,
           direction: ledgerEntry.direction,
           amount: ledgerEntry.amount,
           otherWalletName: wallet.name,
