@@ -1,4 +1,5 @@
 import type { Repositories as PeriodRepositories } from '@/features/budgets-and-periods/application/ports';
+import type { CalendarMonth } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { Repositories as WalletRepositories } from '@/features/wallets-and-ledger/application/ports';
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
 import type { BudgetPeriodId, OutboundId, WalletId } from '@/shared/domain/ids';
@@ -28,11 +29,22 @@ export type ListedOutbound = {
   date: TransactionDate;
 };
 
+/** Everything recorded about a transaction. */
+export type OutboundDetails = ListedOutbound & {
+  /** The month of the Budget Period the spending counts against. */
+  budgetPeriod: CalendarMonth;
+  /** Null when none was entered, and on types that have no merchant. */
+  merchant: string | null;
+  /** Null on types that aren't marked essential or not. */
+  isEssential: boolean | null;
+};
+
 export interface OutboundRepository {
   /** Saves a transaction that is not voided, with the details of its type. */
   insert(outbound: NewOutbound): OutboundId;
   /** The transactions that are not voided, newest first: by date, then by id. */
   list(): ListedOutbound[];
+  get(id: OutboundId): OutboundDetails | null;
 }
 
 export type Repositories = WalletRepositories &

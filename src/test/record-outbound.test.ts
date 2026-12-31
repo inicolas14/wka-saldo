@@ -4,6 +4,7 @@ import { closeBudgetPeriod } from '@/features/budgets-and-periods/application/cl
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import type { CalendarMonth } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
+import { getOutbound } from '@/features/outbound-transactions/application/get-outbound';
 import { listOpenPeriods } from '@/features/outbound-transactions/application/list-open-periods';
 import { listOutbound } from '@/features/outbound-transactions/application/list-outbound';
 import { previewOutbound } from '@/features/outbound-transactions/application/preview-outbound';
@@ -23,9 +24,10 @@ import {
 } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { getWallet } from '@/features/wallets-and-ledger/application/get-wallet';
 import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
+import { transferMoney } from '@/features/wallets-and-ledger/application/transfer-money';
 import type { CreateWallet } from '@/features/wallets-and-ledger/domain/wallet.schema';
 import { ledgerPosting } from '@/features/wallets-and-ledger/infrastructure/ledger.table';
-import type { BudgetPeriodId, WalletId } from '@/shared/domain/ids';
+import { OutboundIdSchema, type BudgetPeriodId, type WalletId } from '@/shared/domain/ids';
 import { MoneySchema } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 
@@ -118,6 +120,79 @@ test('a Variable Expense lowers the Wallet balance and is listed', async () => {
         },
       ],
     },
+  ]);
+});
+
+test('a Variable Expense is read back with everything recorded about it', async () => {
+  const { repositories, open, addPeriod, record } = await setUp();
+  const gcash = open('GCash', 100000);
+  const period = addPeriod(march);
+
+  const result = record(gcash, period, 30000, {
+    merchant: 'SM',
+    isEssential: false,
+    transactionDate: date('2026-03-01'),
+  });
+  if (!result.ok) throw new Error('The transaction could not be saved');
+
+  expect(getOutbound(repositories, result.value)).toEqual({
+    id: result.value,
+    type: 'Variable',
+    name: 'Groceries',
+    walletName: 'GCash',
+    amount: 30000,
+    date: '2026-03-01',
+    budgetPeriod: { month: 3, year: 2026 },
+    merchant: 'SM',
+    isEssential: false,
+  });
+});
+
+test('a transaction saved without a merchant is read back without one', async () => {
+  const { repositories, open, addPeriod, record } = await setUp();
+  const result = record(open('GCash', 100000), addPeriod(march), 30000, { merchant: '   ' });
+  if (!result.ok) throw new Error('The transaction could not be saved');
+
+  expect(getOutbound(repositories, result.value)).toMatchObject({
+    merchant: null,
+    isEssential: true,
+  });
+});
+
+test('a transaction that does not exist is not shown', async () => {
+  const { repositories } = await setUp();
+
+  expect(getOutbound(repositories, OutboundIdSchema.parse(99))).toBeNull();
+});
+
+test('a Wallet with a mix of entries names the record behind each one', async () => {
+  const { unitOfWork, repositories, open, addPeriod, record } = await setUp();
+  const gcash = open('GCash', 100000);
+  const bank = open('BPI', 50000, 'BankAccount');
+  const period = addPeriod(march);
+  const spent = record(gcash, period, 30000, { transactionDate: date('2026-03-10') });
+  const transferred = transferMoney(
+    unitOfWork,
+    {
+      fromWalletId: gcash,
+      toWalletId: bank,
+      amount: money(1000),
+      fee: money(0),
+      transactionDate: date('2026-03-12'),
+    },
+    NOW,
+  );
+  if (!spent.ok || !transferred.ok) throw new Error('The money could not be moved');
+
+  expect(
+    getWallet(repositories, gcash)?.entries.map(({ sourceType, sourceId }) => [
+      sourceType,
+      sourceId,
+    ]),
+  ).toEqual([
+    ['Transfer', transferred.value],
+    ['Outbound', spent.value],
+    ['WalletOpening', gcash],
   ]);
 });
 
