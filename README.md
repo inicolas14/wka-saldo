@@ -4,9 +4,9 @@ An offline-first, single-user budget tracking app for mobile, built with React N
 
 Saldo tracks what comes in, what goes out and where the money lives. Monthly budgets cap spending by category, and whatever is left over can be carried forward.
 
-> **Status:** early development. The specification in [`docs/`](docs/README.md) describes the planned app, and most of it isn't built yet. Code lives on the `dev` branch; `main` holds the documentation.
+> **Status:** early development. Wallets & Ledger, Budget Periods and Outbound Transactions (including loans) are built; the other features below aren't yet. See the [implementation plan](docs/implementation-plan.md#status) for progress. Code lives on the `dev` branch; `main` holds the documentation.
 
-## Features (planned)
+## Features
 
 | Module | What it does |
 | --- | --- |
@@ -21,8 +21,9 @@ Saldo tracks what comes in, what goes out and where the money lives. Monthly bud
 
 ## Scope
 
-- **Offline-first:** data stays on the device, with no backend or account.
-- **Single user, single currency:** no sharing, roles or currency conversion.
+- **Android only:** iOS and web are not supported.
+- **Offline-first:** data stays on the device, with no backend, account or cloud backup.
+- **Single user, single currency:** you choose the currency on first launch; no sharing, roles or currency conversion.
 - **In-app notifications only:** no push or email.
 - **Fixed report layouts:** no custom report builder.
 
@@ -42,7 +43,7 @@ Saldo tracks what comes in, what goes out and where the money lives. Monthly bud
 
 ## Getting started
 
-You need [Bun](https://bun.sh).
+You need [Bun](https://bun.sh) 1.4.2 or later. Older versions may not be able to read the lockfile.
 
 ```bash
 git switch dev
@@ -50,7 +51,18 @@ bun install
 bunx expo start
 ```
 
-Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/), an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/) or an [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/).
+Then open the app in a [development build](https://docs.expo.dev/develop/development-builds/introduction/) or an [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/).
+
+## Development
+
+| Command | What it does |
+| --- | --- |
+| `bun run lint` | Lint with ESLint |
+| `bun run typecheck` | Check types with TypeScript |
+| `bun run test` | Run the Jest tests; `bun run test:watch` reruns them on change |
+| `bun run db:generate` | Generate SQL migrations from the Drizzle tables |
+
+Use `bun run test`, not `bun test`, which starts Bun's own test runner instead of Jest.
 
 ## Project structure
 
@@ -60,7 +72,7 @@ src/
   features/    One folder per module, layered as domain, application, infrastructure and ui
   shared/      Code used across modules
   providers/   App-level providers
-  test/        Test fakes
+  test/        Test helpers
 docs/          Specification and implementation plan
 ```
 

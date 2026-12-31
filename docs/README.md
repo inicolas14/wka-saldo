@@ -28,9 +28,9 @@ Outbound Transactions are defined by the following types:
 
 | Outbound Type | Description               |
 | ------------- | ------------------------- |
-| Fixed         | Predictable Monthly Bills |
-| Variable      | Essential but fluctuating |
-| Discretionary | Lifestyle/Wants           |
+| Fixed         | Payments of a Bill        |
+| Variable      | Regular but fluctuating   |
+| Discretionary | Occasional wants          |
 | Financial     | Assets/Investments        |
 | Debt Payment  | Loan Payments             |
 >More information at [Outbound Transactions](modules-and-features/outbound-transactions.md).
@@ -51,17 +51,18 @@ Inbound Transactions are defined by the following types:
 >More information at [Inbound Transactions](modules-and-features/inbound-transactions.md).
 ## Budget & Periods
 Budget & Period Management covers how the user organizes their finances into structured time windows. A master monthly period serves as the financial container, with optional finer sub-periods for more granular tracking. Allocations define spending caps per category, and a Carry-Over Pool allows surplus from closed periods to be saved and redeployed.
-#### Period Frequency
-Period Frequency defines the supported time granularities used across Budget Periods and Sub-Periods.
+#### Period Split
+A Budget Period is always one calendar month. Its Split defines how that month is divided into Sub-Periods.
 
-| PeriodFrequency | Description                 |
-| --------------- | --------------------------- |
-| Daily           | Resets every calendar day   |
-| Weekly          | Resets every 7 days         |
-| Monthly         | Resets every calendar month |
+| PeriodSplit  | Description                                         |
+| ------------ | --------------------------------------------------- |
+| None         | The whole month, with no Sub-Periods                |
+| Weekly       | Blocks of 7 days                                    |
+| EveryFewDays | Blocks of 2 to 15 days, in a length the user picks  |
+| Daily        | One block per calendar day                          |
 >More information at [Budgets & Periods](modules-and-features/budgets-and-periods.md).
 ## Wallets & Ledger
-Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards — and can hold `Transfer` transactions between them. The Ledger is the system of record for every movement of money, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer posts a balanced set of Debit/Credit entries.
+Wallets are the various places the user's money actually lives — cash on hand, bank accounts, e-wallets, credit cards — and money can be moved between them with a `Transfer`. The Ledger is the system of record for every movement of money, implemented as a true double-entry bookkeeping system: every Inbound, Outbound, Debt Payment, and Transfer creates a balanced Posting of Debit/Credit entries.
 #### Wallet Type
 `WalletType` classifies what kind of storage a Wallet represents and determines which side of the ledger increases its balance.
 
@@ -87,8 +88,8 @@ The system has a set of defined notification type alongside the condition that r
 | PeriodSurplus          | A Budget Period closes with a master-level total Variance > 0                |
 | PeriodDeficit          | A Budget Period closes with a master-level total Variance < 0                |
 | CategoryDeficit        | A Budget Period closes and one or more individual category Variances are < 0 |
-| UpcomingFixedDue       | A Fixed expense's `DayDue` falls within the next 7 calendar days             |
-| UpcomingLoanPaymentDue | An active Loan's `DayDue` falls within the next 7 calendar days              |
+| UpcomingFixedDue       | An unpaid Bill is due within the next 7 calendar days                        |
+| UpcomingLoanPaymentDue | An unpaid Installment of an active Loan is due within the next 7 calendar days |
 >More information at [Notifications](modules-and-features/notifications.md).
 ## Dashboard
 The Dashboard provides a real-time snapshot of the user's financial health for the currently active Budget Period. All data views on the Dashboard are read-only and derived from live computed values — no mutations are performed through Dashboard queries.
@@ -118,6 +119,14 @@ The system reports aims to export infographics that allows user to share their f
 
 # System Scope and Limitations
 This system is designed as a **single-user application**. All entities and all related records — belong implicitly to one user. Multi-user tenancy, role management, and shared access are out of scope for this specification. 
+
+The app uses **one currency**, which the user chooses on first launch and can change only until the first Wallet exists. Amounts are stored in that currency's smallest unit, and currencies without decimals are supported. Currency conversion and per-Wallet currencies are out of scope.
+
+**Android** is the only supported platform. iOS and web are not targeted or tested.
+
+A date such as `TransactionDate` is a plain **calendar date** in the user's local time, with no time of day. Only system timestamps such as `CreatedDate` record a moment in time.
+
+Data stays on the phone. Android's automatic cloud backup is turned off, so a JSON export is the only backup.
 
 The system is also design to work **offline**, the data recorded and archived by the system must be stored in a or series of JSON files.
 

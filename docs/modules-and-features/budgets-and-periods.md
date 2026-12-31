@@ -5,66 +5,73 @@ Budget & Period Management covers how the user organizes their finances into str
 
 > **Note:** Every calculation in this doc that sums tagged Outbound transactions (`BudgetAllocation.SpentAmount`, `PeriodVarianceSnapshot.SpentAmount`) excludes records where `IsVoided = true`, per [Transaction Corrections](transaction-corrections.md).
 
-#### Period Frequency
-Period Frequency defines the supported time granularities used across Budget Periods and Sub-Periods.
+#### Period Split
+A Budget Period is always one calendar month. Its Split is how the user wants to budget that month: as a whole, or divided into blocks called Sub-Periods.
 
-| PeriodFrequency | Description                  |
-| ---------------- | ----------------------------- |
-| Daily            | Resets every calendar day     |
-| Weekly           | Resets every 7 days           |
-| Monthly          | Resets every calendar month   |
+| PeriodSplit  | Sub-Periods created                                                               |
+| ------------ | --------------------------------------------------------------------------------- |
+| None         | None — the month is budgeted as a whole                                           |
+| Weekly       | Blocks of 7 days: 1–7, 8–14, 15–21, 22–28, and a short last block for what is left |
+| EveryFewDays | Blocks of `SplitDays` days, from 2 to 15, with a shorter last block if needed     |
+| Daily        | One block per calendar day                                                        |
+
+Blocks are always counted from the 1st, never from a weekday. A block of 15 days therefore leaves the 31st on its own in a 31-day month.
 
 ---
 #### Budget Period
-A Budget Period is the master financial container for a given month. It is always Monthly and serves as the ceiling for all sub-period allocations and transaction groupings within it.
+A Budget Period is the master financial container for a given month. It serves as the ceiling for all sub-period allocations and transaction groupings within it.
 
-| Name        | Type     | Description                                                                                                            |
-| ----------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Id          | int      | Unique Identifier                                                                                                           |
-| Month       | int      | Calendar month (1–12)                                                                                                      |
-| Year        | int      | Calendar year (e.g., 2025)                                                                                                  |
-| TotalBudget | decimal  | Calculated — sum of all master AllocatedAmount values, including any amounts boosted by Carry-Over BudgetDeployments      |
-| StartDate   | datetime | First day of the month                                                                                                      |
-| EndDate     | datetime | Last day of the month                                                                                                       |
-| IsActive    | bool     | Whether this is the currently open period                                                                                   |
-| IsClosed    | bool     | True when the period is no longer accepting transactions                                                                    |
-| ClosedDate  | datetime | When the period was closed (manual or automatic)                                                                            |
+| Name              | Type        | Description                                                                                                          |
+| ----------------- | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| Id                | int         | Unique Identifier                                                                                                    |
+| Month             | int         | Calendar month (1–12)                                                                                                |
+| Year              | int         | Calendar year (e.g., 2025)                                                                                           |
+| Split             | PeriodSplit | How the month is divided into Sub-Periods                                                                            |
+| SplitDays         | int         | Length of each block, 2–15. Null unless `Split` is `EveryFewDays`                                                    |
+| UseSplitNextMonth | bool        | Whether the next month created starts with this Split. Off unless the user ticks it                                  |
+| TotalBudget       | decimal     | Calculated — sum of all master AllocatedAmount values, including any amounts boosted by Carry-Over BudgetDeployments |
+| StartDate         | date        | First day of the month                                                                                               |
+| EndDate           | date        | Last day of the month                                                                                                |
+| IsActive          | bool        | Whether this is the period the Dashboard shows. Not built until allocations exist; see the note below                |
+| IsClosed          | bool        | True when the period is no longer accepting transactions                                                             |
+| ClosedDate        | datetime    | When the period was closed (manual or automatic)                                                                     |
 
-> **Note:** A period can be created manually by the user or auto-generated when the previous period closes. Only one period may have `IsActive = true` at a time, and two periods cannot share the same Month and Year.
+> **Note:** *Open* means `IsClosed = false`: transactions can be tagged to the period. More than one period can be open at once. Whether `IsActive` is needed at all, or the Dashboard can simply show the month containing today, is decided before the allocations phase of the [Implementation Plan](../implementation-plan.md#open-spec-questions).
 
 **Creation Rules**
-- A Budget Period is always Monthly and cannot be set to any other frequency.
-- Auto-generation creates the next calendar month's period using the 1st to the last day of that month.
-- Creating or activating a new period deactivates the previous one.
-- Required category allocations (Fixed, Variable, Debt Payment) must be defined before a period can be set to `IsActive = true`.
+- Two periods cannot share the same Month and Year.
+- The user can create a period by hand only for the current month or the next one.
+- When the current month has no period but an earlier month does, the system creates the current month's period. It never creates one before the user's first, and never fills in months that were skipped.
+- A new period, whoever creates it, starts from the most recent earlier period: if that one has `UseSplitNextMonth` ticked, its `Split`, `SplitDays` and tick are copied. Otherwise it starts with no Split and no tick. The user can change these in the creation form.
+- A period cannot be deleted.
+- Required category allocations (Fixed, Variable, Debt Payment) must be defined before a period can be set to `IsActive = true`, and only one period may be active at a time.
 
 **Closing Rules**
-- A period automatically closes when the current date passes its EndDate, or the user may close it manually at any time.
-- Upon closing, `IsClosed` is set to `true`, `IsActive` to `false`, and `ClosedDate` is stamped.
-- Once closed, no new transactions can be tagged to that period or any of its sub-periods, and all open sub-periods close with it.
+- A period stays open for three Late-Entry Days after its `EndDate`, so December accepts transactions through January 3. During those days the next month's period is open too.
+- The user may close a period by hand only during its Late-Entry Days, after confirming.
+- Otherwise it closes automatically the first time the app is used after its Late-Entry Days.
+- Upon closing, `IsClosed` is set to `true`, `IsActive` to `false`, and `ClosedDate` is stamped with the actual moment of closing.
+- Closing is permanent. A closed period is view-only, including its Split and `UseSplitNextMonth`, and no new transactions can be tagged to it or any of its Sub-Periods.
 - At close time, the system computes the Period Variance Snapshot and processes any surplus into the Carry-Over Pool.
 
+**When the rules run**
+- Automatic closing and creation run together whenever the app is opened or returned to, using the phone's local date. If any part fails, nothing is saved and it is tried again next time.
+
 #### Sub-Period
-A Sub-Period is an optional finer time window nested inside a Budget Period, letting the user break their monthly budget down into weekly or daily spending windows.
+A Sub-Period is one block of a Budget Period's Split, letting the user break their monthly budget down into finer spending windows.
 
-| Name           | Type            | Description                                                    |
-| -------------- | --------------- | -------------------------------------------------------------------- |
-| Id             | int             | Unique Identifier                                                     |
-| BudgetPeriodId | int             | The master period this sub-period belongs to                          |
-| Frequency      | PeriodFrequency | Must be Weekly or Daily — always finer than Monthly                  |
-| StartDate      | datetime        | When this sub-period begins                                           |
-| EndDate        | datetime        | When this sub-period ends                                             |
-| IsActive       | bool            | Whether this is the currently active sub-period                       |
-| IsClosed       | bool            | True when the sub-period is no longer accepting transactions          |
+| Name           | Type | Description                                  |
+| -------------- | ---- | -------------------------------------------- |
+| Id             | int  | Unique Identifier                            |
+| BudgetPeriodId | int  | The master period this Sub-Period belongs to |
+| StartDate      | date | When this Sub-Period begins                  |
+| EndDate        | date | When this Sub-Period ends                    |
 
-**Creation Rules**
-- Sub-periods must fall entirely within their parent Budget Period's date range, and sub-periods of the same frequency cannot overlap.
-- A master period may contain sub-periods of only one frequency — mixing Weekly and Daily within the same month is not allowed.
-- Weekly sub-periods divide the month into roughly 4 windows; the last window may be shorter to align with the master EndDate. Daily sub-periods each span exactly one calendar day.
-
-**Closing Rules**
-- Sub-periods follow the same closing rules as the master period, and close together if the master period closes early.
-- A Sub-Period Variance Snapshot is generated on close, before the surplus is rolled up to the master period.
+**Rules**
+- The system creates the full set of Sub-Periods from the Split. The user never adds one, removes one or edits its dates, so they always cover the whole month without gaps or overlaps.
+- The Split of an open period can be changed until a transaction is tagged to one of its Sub-Periods. Changing it replaces all of its Sub-Periods.
+- A Sub-Period has no open or closed state of its own: it is open exactly while its Budget Period is.
+- The current Sub-Period is the one containing today's date.
 
 > **Note:** Sub-period allocations are fully optional. If no allocation is set for a category in a sub-period, transactions in that category are still tracked but measured only against the master period allocation.
 
@@ -92,8 +99,8 @@ The following categories must have a master-level allocation before a Budget Per
 
 | Category     | Reason                                              |
 | ------------ | ---------------------------------------------------------- |
-| Fixed        | Predictable bills that must always be accounted for         |
-| Variable     | Essential spending that always occurs                       |
+| Fixed        | Bills that must always be accounted for         |
+| Variable     | Regular spending that always occurs                         |
 | Debt Payment | Active loans generate mandatory monthly obligations          |
 
 Discretionary and Financial are optional and may be allocated at the user's discretion.
@@ -107,16 +114,19 @@ Discretionary and Financial are optional and may be allocated at the user's disc
 - If `ResetsEachCycle = true`, the sub-period allocation tracks independently and going over in one sub-period does not affect the next. If `false`, `SpentAmount` is cumulative across all sub-periods and measured against the master allocation only.
 
 #### Transaction Tagging
-Transaction Tagging is the mechanism by which a logged transaction is associated to a Budget Period or Sub-Period. The user manually selects the period at the time of logging — the system does not auto-assign based on date.
+Transaction Tagging is the mechanism by which a logged transaction is associated to a Budget Period or Sub-Period. The form suggests a period from the transaction's date, and the user can choose another.
 
 **Tagging Rules**
-- A transaction must be tagged to exactly one period — either a master Budget Period or a Sub-Period, never both.
-- Only open (`IsClosed = false`) periods are selectable at the time of logging.
+- A transaction must be tagged to exactly one period — either a master Budget Period or a Sub-Period, never both. In a split month both are allowed, so rent can count against the whole month instead of its first week.
+- Only open (`IsClosed = false`) Budget Periods, and the Sub-Periods of open Budget Periods, are selectable at the time of logging.
+- The form preselects the open period containing `TransactionDate`: the Sub-Period when the month is split, otherwise the Budget Period. It follows the date until the user picks a period, then stays put. If no open period contains the date, nothing is preselected and the user must choose.
+- With no open Budget Period, no Outbound Transaction can be recorded until the user creates one.
+- The first transaction tagged to a Sub-Period locks the Split of its Budget Period, and still does after it is voided. Transactions tagged to the whole month do not lock it.
 - If a transaction's `TransactionDate` falls outside the selected period's date range, the system warns the user but still allows it, to accommodate late entries or corrections.
 - Once a period is closed, transactions already tagged to it become read-only and cannot be re-tagged.
 
 #### Period Variance Snapshot
-A Period Variance Snapshot is an immutable record generated at the close of every Budget Period and Sub-Period. It evaluates each allocation and classifies the result as a surplus, deficit, or on-budget outcome.
+A Period Variance Snapshot is an immutable record generated when a Budget Period closes, for the period itself and for each of its Sub-Periods. It evaluates each allocation and classifies the result as a surplus, deficit, or on-budget outcome.
 
 | VarianceStatus | Condition    | User Signal                                             |
 | -------------- | ------------ | ------------------------------------------------------------- |

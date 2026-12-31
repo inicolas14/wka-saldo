@@ -22,7 +22,7 @@ All Inbound Transactions share this base structure:
 | Id              | int         | Unique Identifier                  |
 | Name            | string      | Display Name                       |
 | Amount          | decimal     | Total cash received                |
-| TransactionDate | datetime    | When the money entered the account |
+| TransactionDate | date        | When the money entered the account |
 | Type            | InboundType | Category for reporting             |
 | WalletId        | int         | The Wallet the money entered       |
 | IsVoided        | bool        | Whether this record has been voided; defaults to false |

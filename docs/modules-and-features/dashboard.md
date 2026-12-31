@@ -46,22 +46,22 @@ Displays the aggregate flow of money in and out during the active period.
 > **Note:** Inbound is grouped by `TransactionDate` because Inbound Transactions aren't tagged to periods. Outbound uses period tagging, not date-range filtering.
 
 #### Sub-Period Progress
-Conditional — only present when the active Budget Period contains at least one Sub-Period. Displays the allocation status for the currently active Sub-Period within the master period.
+Conditional — only present when the active Budget Period contains at least one Sub-Period. Displays the allocation status for the current Sub-Period, the one containing today's date.
 
 | Column          | Source / Calculation                                       |
 | --------------- | ------------------------------------------------------------------ |
 | SubPeriodStart  | `SubPeriod.StartDate`                                                |
 | SubPeriodEnd    | `SubPeriod.EndDate`                                                   |
-| Frequency       | `SubPeriod.Frequency`                                                 |
+| Split           | `BudgetPeriod.Split`, with `SplitDays` when it is `EveryFewDays`      |
 | Category        | `BudgetAllocation.Category` for sub-period allocations               |
 | AllocatedAmount | `BudgetAllocation.AllocatedAmount` (sub-period level)                 |
 | SpentAmount     | `BudgetAllocation.SpentAmount` (sub-period level)                     |
 | RemainingAmount | `BudgetAllocation.RemainingAmount` (sub-period level)                 |
 
-> **Note:** If the active sub-period has no allocations, only its dates and frequency are shown. If no sub-period is currently active, this component shows the most recently closed sub-period's data as a read-only historical row.
+> **Note:** If the current sub-period has no allocations, only its dates and the Split are shown.
 
 #### Active Loans Overview
-Displays all Loan records where `IsActive = true`.
+Displays all active Loans, meaning those with money still owed.
 
 | Column         | Source                  |
 | -------------- | --------------------------- |
@@ -94,20 +94,20 @@ Displays the current balance of every active Wallet, plus a combined net worth f
 > **Note:** Like Active Loans Overview, this component is not filtered by the active period — Wallets and their balances exist independently of any budgeting cycle.
 
 #### Upcoming Obligations
-Displays Fixed expenses and active Loan payments whose due date falls within the next 7 calendar days.
+Displays active Bills and active Loans whose next due date falls within the next 7 calendar days.
 
 | Column         | Source / Derivation                                                              |
 | -------------- | ---------------------------------------------------------------------------------------- |
-| Name           | `OutboundTransaction.Name` for Fixed; `Loan.LoanName` for Loans                            |
-| ObligationType | `Fixed` or `Loan`                                                                            |
-| Amount         | `OutboundTransaction.Amount` for Fixed; `Loan.MonthlyPayment` for Loans                      |
-| DayDue         | `OutboundTransaction.DayDue` for Fixed; `Loan.DayDue` for Loans                              |
-| DaysUntilDue   | Calculated — `DayDue` (current month) minus today's calendar day; 0 if due today             |
+| Name           | `Bill.Name` for Bills; `Loan.LoanName` for Loans                                           |
+| ObligationType | `Bill` or `Loan`                                                                             |
+| Amount         | `Bill.UsualAmount` for Bills; `Loan.MonthlyPayment` for Loans                                |
+| DueDate        | The next due date, from the `DayDue` of the Bill or Loan and the Bill's due months           |
+| DaysUntilDue   | Calculated — `DueDate` minus today in whole days, across a month's end; 0 if due today       |
 
 **Display Rules**
-- Fixed expenses with no logged transaction in the current period are still included as a reminder, alongside any that already have a record.
-- Only active Loans are included, ordered by `DaysUntilDue` ascending (soonest first).
-- If `DayDue` for the current month has already passed, the obligation is excluded from this view.
+- A Bill or Loan already paid for that due date is excluded, by the same rule as [Notifications](notifications.md).
+- Stopped Bills and Settled Loans are excluded. Results are ordered by `DaysUntilDue` ascending (soonest first).
+- If the due date in the current month has already passed, the next one is used.
 
 #### Carry-Over Pool Snapshot
 Displays the current state of the user's Carry-Over Pool.
@@ -126,7 +126,7 @@ Displays the 10 most recent transactions across both Inbound and Outbound types,
 | Column          | Source / Derivation                                                                     |
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | TransactionDate | `InboundTransaction.TransactionDate` or `OutboundTransaction.TransactionDate`                       |
-| Name            | `InboundTransaction.Name` or `OutboundTransaction.Name` (Debt Payment: `Loan.LoanName`)             |
+| Name            | `InboundTransaction.Name` or `OutboundTransaction.Name` (Fixed: `Bill.Name`; Debt Payment: `Loan.LoanName`)             |
 | Direction       | `Inbound` or `Outbound`                                                                              |
 | Type            | `InboundType` or `OutboundType` enum value                                                            |
 | Amount          | `InboundTransaction.Amount` or `OutboundTransaction.Amount`                                            |
