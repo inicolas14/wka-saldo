@@ -1,18 +1,20 @@
+import type { PeriodSpending } from '@/features/budgets-and-periods/application/ports';
 import type { PostingError, WalletEffect } from '@/features/wallets-and-ledger/application/post-to-ledger';
 import { useDatabase } from '@/providers/database-provider';
-import { OutboundIdSchema, type WalletId } from '@/shared/domain/ids';
+import { BudgetPeriodIdSchema, OutboundIdSchema, type WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { Result } from '@/shared/lib/result';
 import { notifyIfSaved, useSavedData } from '@/shared/ui/saved-data';
 
 import { getOutbound } from '../application/get-outbound';
+import { getPeriodSpending } from '../application/get-period-spending';
 import { listOpenPeriods } from '../application/list-open-periods';
-import { listOutbound, type OutboundDay } from '../application/list-outbound';
+import { listOutbound, listSpending, type OutboundDay } from '../application/list-outbound';
 import type { OutboundDetails } from '../application/ports';
 import { previewOutbound } from '../application/preview-outbound';
 import { recordOutbound } from '../application/record-outbound';
 import type { CreateOutbound, OutboundType } from '../domain/outbound.schema';
-import type { TaggablePeriod } from '../domain/tagging.rules';
+import type { SpendingScope, TaggablePeriod } from '../domain/tagging.rules';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
 
 /**
@@ -22,6 +24,29 @@ import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-
 export function useOutboundDays(type?: OutboundType): OutboundDay[] {
   const database = useDatabase();
   return useSavedData(() => listOutbound(createRepositories(database), type));
+}
+
+/**
+ * What the Budget Period with this id has spent, or null when it is not a valid id. Updates after
+ * every save.
+ */
+export function usePeriodSpending(id: number): PeriodSpending | null {
+  const database = useDatabase();
+  return useSavedData(() => {
+    const periodId = BudgetPeriodIdSchema.safeParse(id);
+    return periodId.success
+      ? getPeriodSpending(createRepositories(database), periodId.data)
+      : null;
+  });
+}
+
+/**
+ * The transactions of this part of the spending grouped by date, newest first, none without a
+ * scope. Updates after every save.
+ */
+export function useSpendingDays(scope: SpendingScope | undefined): OutboundDay[] {
+  const database = useDatabase();
+  return useSavedData(() => (scope ? listSpending(createRepositories(database), scope) : []));
 }
 
 /** The name of each listed transaction, by id. Updates after every save. */

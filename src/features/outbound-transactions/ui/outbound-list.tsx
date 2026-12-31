@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Pressable, SectionList, StyleSheet } from 'react-native';
 import { Button, Text, XStack, YStack } from 'tamagui';
 
@@ -48,12 +49,10 @@ export function OutboundList({
   onOpen,
 }: OutboundListProps) {
   return (
-    <SectionList
-      sections={days.map(({ date, transactions }) => ({ date, data: transactions }))}
-      keyExtractor={(transaction) => String(transaction.id)}
-      contentContainerStyle={styles.content}
-      stickySectionHeadersEnabled={false}
-      ListHeaderComponent={
+    <OutboundDayList
+      days={days}
+      currency={currency}
+      header={
         <YStack gap={12}>
           <Button accessible onPress={onAdd}>
             Add a transaction
@@ -61,10 +60,45 @@ export function OutboundList({
           <Choice options={FILTER_OPTIONS} value={filter} onChange={onFilter} />
         </YStack>
       }
+      emptyMessage={
+        filter === 'All' ? undefined : `No ${OUTBOUND_TYPE_LABELS[filter]} transactions yet.`
+      }
+      onOpen={onOpen}
+    />
+  );
+}
+
+type OutboundDayListProps = {
+  days: OutboundDay[];
+  currency: Currency;
+  header: ReactElement;
+  /** Shown when there are no days. */
+  emptyMessage?: string;
+  onOpen: (id: OutboundId) => void;
+};
+
+/**
+ * The header above the transactions of each day, under its date, in the order given. Pressing a
+ * transaction opens it.
+ */
+export function OutboundDayList({
+  days,
+  currency,
+  header,
+  emptyMessage,
+  onOpen,
+}: OutboundDayListProps) {
+  return (
+    <SectionList
+      sections={days.map(({ date, transactions }) => ({ date, data: transactions }))}
+      keyExtractor={(transaction) => String(transaction.id)}
+      contentContainerStyle={styles.content}
+      stickySectionHeadersEnabled={false}
+      ListHeaderComponent={header}
       ListEmptyComponent={
-        filter === 'All' ? undefined : (
+        emptyMessage === undefined ? undefined : (
           <Text pt={20} fontSize={16} text="center" color="color">
-            No {OUTBOUND_TYPE_LABELS[filter]} transactions yet.
+            {emptyMessage}
           </Text>
         )
       }
