@@ -10,11 +10,16 @@ import { listOutbound } from '@/features/outbound-transactions/application/list-
 import { previewOutbound } from '@/features/outbound-transactions/application/preview-outbound';
 import { recordOutbound } from '@/features/outbound-transactions/application/record-outbound';
 import type {
+  AssetType,
+  CreateFinancialOut,
   CreateOutbound,
+  CreateVariableExpense,
   OutboundType,
 } from '@/features/outbound-transactions/domain/outbound.schema';
 import { suggestedPeriodId } from '@/features/outbound-transactions/domain/tagging.rules';
 import {
+  discretionaryExpense,
+  financialOut,
   outboundTransaction,
   variableExpense,
 } from '@/features/outbound-transactions/infrastructure/outbound.table';
@@ -26,7 +31,10 @@ import { getWallet } from '@/features/wallets-and-ledger/application/get-wallet'
 import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
 import { transferMoney } from '@/features/wallets-and-ledger/application/transfer-money';
 import type { CreateWallet } from '@/features/wallets-and-ledger/domain/wallet.schema';
-import { ledgerPosting } from '@/features/wallets-and-ledger/infrastructure/ledger.table';
+import {
+  ledgerEntry,
+  ledgerPosting,
+} from '@/features/wallets-and-ledger/infrastructure/ledger.table';
 import { OutboundIdSchema, type BudgetPeriodId, type WalletId } from '@/shared/domain/ids';
 import { MoneySchema } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
@@ -72,7 +80,7 @@ async function setUp() {
     walletId: WalletId | null,
     budgetPeriodId: BudgetPeriodId | null,
     units: number,
-    input: Partial<CreateOutbound> = {},
+    input: Partial<CreateVariableExpense> = {},
     now: Date = NOW,
   ) =>
     recordOutbound(
@@ -96,6 +104,16 @@ async function setUp() {
 }
 
 const march = { month: 3, year: 2026 };
+
+/** The expense accounts that have been posted to, in the order of posting. */
+function expenseAccounts(database: Awaited<ReturnType<typeof createTestDatabase>>) {
+  return database
+    .select()
+    .from(ledgerEntry)
+    .all()
+    .filter((entry) => entry.accountKind === 'Expense')
+    .map((entry) => entry.accountName);
+}
 
 test('a Variable Expense lowers the Wallet balance and is listed', async () => {
   const { repositories, open, addPeriod, record, balance } = await setUp();
@@ -145,6 +163,8 @@ test('a Variable Expense is read back with everything recorded about it', async 
     budgetPeriod: { month: 3, year: 2026 },
     merchant: 'SM',
     isEssential: false,
+    occasion: null,
+    assetType: null,
   });
 });
 
@@ -267,6 +287,8 @@ function expectNothingSaved({ database, repositories }: Awaited<ReturnType<typeo
   expect(listOutbound(repositories)).toEqual([]);
   expect(database.select().from(outboundTransaction).all()).toEqual([]);
   expect(database.select().from(variableExpense).all()).toEqual([]);
+  expect(database.select().from(discretionaryExpense).all()).toEqual([]);
+  expect(database.select().from(financialOut).all()).toEqual([]);
   expect(database.select().from(ledgerPosting).all()).toHaveLength(1);
 }
 
@@ -423,6 +445,138 @@ test.each([
       })
       .run(),
   ).toThrow(constraint);
+});
+
+test('a Discretionary Expense is read back and posts to its own account', async () => {
+  const { database, repositories, unitOfWork, open, addPeriod, balance } = await setUp();
+  const gcash = open('GCash', 100000);
+
+  const result = recordOutbound(
+    unitOfWork,
+    {
+      type: 'Discretionary',
+      name: '  Concert  ',
+      occasion: '  Birthday  ',
+      amount: money(30000),
+      walletId: gcash,
+      budgetPeriodId: addPeriod(march),
+      transactionDate: date('2026-03-15'),
+    },
+    NOW,
+  );
+  if (!result.ok) throw new Error('The transaction could not be saved');
+
+  expect(balance(gcash)).toBe(70000);
+  expect(getOutbound(repositories, result.value)).toMatchObject({
+    type: 'Discretionary',
+    name: 'Concert',
+    occasion: 'Birthday',
+    merchant: null,
+    isEssential: null,
+  });
+  expect(expenseAccounts(database)).toEqual(['Discretionary']);
+});
+
+/** A Financial Out of ₱300.00 to an emergency fund on 15 March 2026. */
+const emergencyFund = (
+  walletId: WalletId,
+  budgetPeriodId: BudgetPeriodId,
+): CreateFinancialOut => ({
+  type: 'Financial',
+  targetAsset: 'Emergency Fund',
+  assetType: 'Savings',
+  amount: money(30000),
+  walletId,
+  budgetPeriodId,
+  transactionDate: date('2026-03-15'),
+});
+
+test('a Financial Out is named by its target asset and posts to its own account', async () => {
+  const { database, repositories, unitOfWork, open, addPeriod, balance } = await setUp();
+  const gcash = open('GCash', 100000);
+
+  const result = recordOutbound(
+    unitOfWork,
+    { ...emergencyFund(gcash, addPeriod(march)), targetAsset: '  Emergency Fund  ' },
+    NOW,
+  );
+  if (!result.ok) throw new Error('The transaction could not be saved');
+
+  expect(balance(gcash)).toBe(70000);
+  expect(getOutbound(repositories, result.value)).toMatchObject({
+    type: 'Financial',
+    name: 'Emergency Fund',
+    assetType: 'Savings',
+    occasion: null,
+    merchant: null,
+    isEssential: null,
+  });
+  expect(listOutbound(repositories)[0].transactions).toMatchObject([{ name: 'Emergency Fund' }]);
+  expect(database.select().from(outboundTransaction).all()).toMatchObject([{ name: null }]);
+  expect(expenseAccounts(database)).toEqual(['Financial']);
+});
+
+test.each(['Discretionary', 'Financial'] as const)(
+  'a %s transaction on a credit card raises what is owed',
+  async (type) => {
+    const { unitOfWork, open, addPeriod, balance } = await setUp();
+    const card = open('Visa', 50000, 'CreditCard');
+    const financial = emergencyFund(card, addPeriod(march));
+    const { targetAsset, assetType, ...shared } = financial;
+
+    const result = recordOutbound(
+      unitOfWork,
+      type === 'Financial' ? financial : { ...shared, type, name: 'Concert' },
+      NOW,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(balance(card)).toBe(80000);
+  },
+);
+
+test.each([
+  ['a Discretionary Expense with no name', { type: 'Discretionary', name: ' ' }, 'NameRequired'],
+  ['a Financial Out with no target asset', { targetAsset: ' ' }, 'TargetAssetRequired'],
+  ['a Financial Out with no asset type', { assetType: null }, 'AssetTypeRequired'],
+] as const)('%s is refused and nothing is saved', async (_, input, error) => {
+  const context = await setUp();
+  const gcash = context.open('GCash', 100000);
+  const complete = emergencyFund(gcash, context.addPeriod(march));
+
+  expect(
+    recordOutbound(context.unitOfWork, { ...complete, ...input } as CreateOutbound, NOW),
+  ).toEqual({ ok: false, error });
+
+  expectNothingSaved(context);
+});
+
+test('the list can be narrowed to one type', async () => {
+  const { repositories, unitOfWork, open, addPeriod, record } = await setUp();
+  const gcash = open('GCash', 100000);
+  const period = addPeriod(march);
+  record(gcash, period, 100, { name: 'Lunch' });
+  recordOutbound(unitOfWork, emergencyFund(gcash, period), NOW);
+  const names = (type?: OutboundType) =>
+    listOutbound(repositories, type).flatMap((day) => day.transactions.map(({ name }) => name));
+
+  expect(names()).toEqual(['Emergency Fund', 'Lunch']);
+  expect(names('Variable')).toEqual(['Lunch']);
+  expect(names('Financial')).toEqual(['Emergency Fund']);
+  expect(names('Discretionary')).toEqual([]);
+});
+
+test('the database rejects an unknown asset type', async () => {
+  const { database, repositories, open, addPeriod, record } = await setUp();
+  record(open('GCash', 1000), addPeriod(march), 100);
+  const [{ id: outboundId }] = repositories.outbound.list();
+
+  expect(() =>
+    database
+      .insert(financialOut)
+      .values({ outboundId, targetAsset: 'Gold', assetType: 'Gold' as AssetType })
+      .run(),
+  ).toThrow('financial_out_asset_type_known');
 });
 
 test('the open period containing the date is suggested', async () => {

@@ -15,10 +15,13 @@ import { recordOutbound } from '../application/record-outbound';
 import type { CreateOutbound, OutboundType } from '../domain/outbound.schema';
 import { createRepositories, createUnitOfWork } from '../infrastructure/unit-of-work';
 
-/** The transactions grouped by date, newest first. Updates after every save. */
-export function useOutboundDays(): OutboundDay[] {
+/**
+ * The transactions grouped by date, newest first, only those of the type when one is given.
+ * Updates after every save.
+ */
+export function useOutboundDays(type?: OutboundType): OutboundDay[] {
   const database = useDatabase();
-  return useSavedData(() => listOutbound(createRepositories(database)));
+  return useSavedData(() => listOutbound(createRepositories(database), type));
 }
 
 /** The name of each listed transaction, by id. Updates after every save. */

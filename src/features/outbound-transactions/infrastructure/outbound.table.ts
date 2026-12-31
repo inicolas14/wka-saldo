@@ -9,7 +9,12 @@ import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 import { oneOf } from '@/shared/infrastructure/db/one-of';
 
-import { OutboundTypeSchema, type OutboundType } from '../domain/outbound.schema';
+import {
+  AssetTypeSchema,
+  OutboundTypeSchema,
+  type AssetType,
+  type OutboundType,
+} from '../domain/outbound.schema';
 
 export const outboundTransaction = sqliteTable(
   'outbound_transaction',
@@ -49,16 +54,39 @@ export const outboundTransaction = sqliteTable(
   ],
 );
 
+/** The id column of a detail table: the transaction its row belongs to. */
+const detailOwnerId = () =>
+  integer('outbound_id')
+    .primaryKey()
+    .references(() => outboundTransaction.id)
+    .$type<OutboundId>();
+
 /** The details of a Variable Expense. */
 export const variableExpense = sqliteTable(
   'variable_expense',
   {
-    outboundId: integer('outbound_id')
-      .primaryKey()
-      .references(() => outboundTransaction.id)
-      .$type<OutboundId>(),
+    outboundId: detailOwnerId(),
     merchant: text('merchant'),
     isEssential: integer('is_essential', { mode: 'boolean' }).notNull(),
   },
   (table) => [check('variable_expense_is_essential_boolean', sql`${table.isEssential} in (0, 1)`)],
+);
+
+/** The details of a Discretionary Expense. */
+export const discretionaryExpense = sqliteTable('discretionary_expense', {
+  outboundId: detailOwnerId(),
+  occasion: text('occasion'),
+});
+
+/** The details of a Financial Out. */
+export const financialOut = sqliteTable(
+  'financial_out',
+  {
+    outboundId: detailOwnerId(),
+    targetAsset: text('target_asset').notNull(),
+    assetType: text('asset_type').notNull().$type<AssetType>(),
+  },
+  (table) => [
+    check('financial_out_asset_type_known', oneOf(table.assetType, AssetTypeSchema.options)),
+  ],
 );

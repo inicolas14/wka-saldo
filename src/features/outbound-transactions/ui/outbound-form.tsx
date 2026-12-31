@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { Keyboard, ScrollView } from 'react-native';
 import { Button, Input, Text, YStack } from 'tamagui';
 import { z } from 'zod';
@@ -28,25 +28,103 @@ import {
 } from '@/shared/ui/wallet-picker';
 
 import type { OutboundError } from '../application/record-outbound';
-import type { CreateOutbound } from '../domain/outbound.schema';
+import {
+  AssetTypeSchema,
+  type AssetType,
+  type CreateOutbound,
+  type RecordableType,
+} from '../domain/outbound.schema';
 import { suggestedPeriodId } from '../domain/tagging.rules';
+import { RECORDABLE_TYPES } from './outbound-type-labels';
 import { SpendingPreview } from './spending-preview';
 
 const NAME_REQUIRED = 'Enter a name.';
+const TARGET_ASSET_REQUIRED = 'Enter where the money went.';
+const ASSET_TYPE_REQUIRED = 'Choose an asset type.';
 const PERIOD_REQUIRED = 'Choose a Budget Period.';
 
-const formSchema = z.object({
-  name: z.string().trim().min(1, NAME_REQUIRED),
-  merchant: z.string(),
-  isEssential: z.boolean(),
-  amount: z.string(),
-  walletId: ChosenWalletSchema,
-  transactionDate: TransactionDateSchema,
-  /** The period the user picked, or null while the choice follows the date. */
-  budgetPeriodId: z.custom<BudgetPeriodId | null>(),
-});
+/** Runs a check even while other fields are invalid. */
+const ALWAYS = () => true;
 
-type FailedField = keyof z.input<typeof formSchema>;
+const formSchema = z
+  .object({
+    /** Null until the user picks a type. */
+    type: z.custom<RecordableType | null>(),
+    name: z.string(),
+    merchant: z.string(),
+    isEssential: z.boolean(),
+    occasion: z.string(),
+    targetAsset: z.string(),
+    assetType: z.custom<AssetType | null>(),
+    amount: z.string(),
+    walletId: ChosenWalletSchema,
+    transactionDate: TransactionDateSchema,
+    /** The period the user picked, or null while the choice follows the date. */
+    budgetPeriodId: z.custom<BudgetPeriodId | null>(),
+  })
+  .refine(({ type, name }) => type === 'Financial' || name.trim() !== '', {
+    path: ['name'],
+    message: NAME_REQUIRED,
+    when: ALWAYS,
+  })
+  .refine(({ type, targetAsset }) => type !== 'Financial' || targetAsset.trim() !== '', {
+    path: ['targetAsset'],
+    message: TARGET_ASSET_REQUIRED,
+    when: ALWAYS,
+  })
+  .refine(({ type, assetType }) => type !== 'Financial' || assetType !== null, {
+    path: ['assetType'],
+    message: ASSET_TYPE_REQUIRED,
+    when: ALWAYS,
+  });
+
+type FormValues = z.input<typeof formSchema>;
+type FailedField = keyof FormValues;
+
+type TextFieldProps = {
+  control: Control<FormValues, unknown, z.output<typeof formSchema>>;
+  name: 'name' | 'merchant' | 'occasion' | 'targetAsset';
+  label: string;
+  accessibilityLabel: string;
+  placeholder?: string;
+  /** Shown under the input. */
+  hint?: string;
+  error?: string;
+};
+
+/** A text input for one of the form's text values, under its label. */
+function TextField({
+  control,
+  name,
+  label,
+  accessibilityLabel,
+  placeholder,
+  hint,
+  error,
+}: TextFieldProps) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <Field label={label} error={error}>
+          <Input
+            aria-label={accessibilityLabel}
+            placeholder={placeholder}
+            value={field.value}
+            onChangeText={field.onChange}
+            onBlur={field.onBlur}
+          />
+          {hint !== undefined && (
+            <Text fontSize={14} color="color-8">
+              {hint}
+            </Text>
+          )}
+        </Field>
+      )}
+    />
+  );
+}
 
 /** The message for a refused transaction, and the field it belongs under. */
 function describeError(error: OutboundError, currency: Currency): [FailedField, string] {
@@ -54,6 +132,10 @@ function describeError(error: OutboundError, currency: Currency): [FailedField, 
   switch (error) {
     case 'NameRequired':
       return ['name', NAME_REQUIRED];
+    case 'TargetAssetRequired':
+      return ['targetAsset', TARGET_ASSET_REQUIRED];
+    case 'AssetTypeRequired':
+      return ['assetType', ASSET_TYPE_REQUIRED];
     case 'WalletRequired':
       return ['walletId', CHOOSE_WALLET_MESSAGE];
     case 'PeriodRequired':
@@ -81,9 +163,10 @@ type OutboundFormProps = {
 };
 
 /**
- * The fields of a new Variable Expense. The Budget Period follows the date until the user picks
- * one, and with none open `onCreatePeriod` is offered. A refusal from `onSubmit` is shown on the
- * fields, and `onSaved` is called once it is saved.
+ * The fields of a new transaction: its type, then once one is chosen the fields of that type and
+ * those shared by all. Changing the type keeps the shared ones. The Budget Period follows the date
+ * until the user picks one, and with none open `onCreatePeriod` is offered. A refusal from
+ * `onSubmit` is shown on the fields, and `onSaved` is called once it is saved.
  */
 export function OutboundForm({
   currency,
@@ -99,12 +182,16 @@ export function OutboundForm({
     setError,
     clearErrors,
     formState: { errors },
-  } = useForm<z.input<typeof formSchema>, unknown, z.output<typeof formSchema>>({
+  } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      type: null,
       name: '',
       merchant: '',
       isEssential: true,
+      occasion: '',
+      targetAsset: '',
+      assetType: null,
       amount: '',
       walletId: null,
       transactionDate: toTransactionDate(new Date()),
@@ -112,9 +199,9 @@ export function OutboundForm({
     },
   });
   const [isSaved, setIsSaved] = useState(false);
-  const [walletId, amount, transactionDate, pickedPeriodId] = useWatch({
+  const [type, walletId, amount, transactionDate, pickedPeriodId] = useWatch({
     control,
-    name: ['walletId', 'amount', 'transactionDate', 'budgetPeriodId'],
+    name: ['type', 'walletId', 'amount', 'transactionDate', 'budgetPeriodId'],
   });
 
   const date = TransactionDateSchema.parse(transactionDate);
@@ -125,10 +212,10 @@ export function OutboundForm({
   useEffect(() => clearErrors('budgetPeriodId'), [periodId, clearErrors]);
 
   const save = handleSubmit((values) => {
-    if (isSaved) return;
+    if (isSaved || values.type === null) return;
     const result = onSubmit({
       ...values,
-      type: 'Variable',
+      type: values.type,
       amount: toAmount(values.amount),
       budgetPeriodId: periodId,
     });
@@ -145,136 +232,192 @@ export function OutboundForm({
   return (
     <ScrollView keyboardShouldPersistTaps="handled">
       <YStack gap={20} p={16}>
-        <Controller
-          control={control}
-          name="name"
-          render={({ field }) => (
-            <Field label="Name" error={errors.name?.message}>
-              <Input
-                aria-label="Name"
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-              />
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="merchant"
-          render={({ field }) => (
-            <Field label="Merchant, optional">
-              <Input
-                aria-label="Merchant"
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-              />
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="isEssential"
-          render={({ field }) => (
-            <Checkbox label="Essential" checked={field.value} onChange={field.onChange} />
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="amount"
-          render={({ field }) => (
-            <Field label={`Amount (${currency.symbol})`} error={errors.amount?.message}>
-              <AmountInput
-                label="Amount"
-                currency={currency}
-                value={field.value}
-                onChangeText={field.onChange}
-                onBlur={field.onBlur}
-              />
-            </Field>
-          )}
-        />
-
-        <Controller
-          control={control}
-          name="walletId"
-          render={({ field }) => (
-            <WalletPicker
-              label="Wallet"
-              wallets={wallets}
-              value={field.value}
-              onChange={(id) => {
-                clearErrors('walletId');
-                field.onChange(id);
-              }}
-              error={errors.walletId?.message}
-            />
-          )}
-        />
-        {!isSaved && (
-          <SpendingPreview
-            type="Variable"
-            walletId={walletId}
-            amount={toAmount(amount)}
-            currency={currency}
-          />
-        )}
-
-        <Field label="Date" error={errors.transactionDate?.message}>
+        <Field label="Type">
           <Controller
             control={control}
-            name="transactionDate"
+            name="type"
             render={({ field }) => (
-              <DateChoice label="Date" value={date} onChange={field.onChange} />
+              <Choice
+                options={RECORDABLE_TYPES.map((option) => ({
+                  value: option.type,
+                  label: option.label,
+                  accessibilityLabel: `Type ${option.label}`,
+                  description: option.description,
+                }))}
+                value={field.value}
+                onChange={field.onChange}
+              />
             )}
           />
         </Field>
 
-        <Field label="Budget Period" error={errors.budgetPeriodId?.message}>
-          {periods.length === 0 ? (
-            <YStack gap={8}>
-              <Text fontSize={16} color="color">
-                Spending is counted against a Budget Period, and none is open. Create one to save
-                this.
-              </Text>
-              <Button accessible onPress={onCreatePeriod}>
-                Create a Budget Period
-              </Button>
-            </YStack>
-          ) : (
+        {type !== null && (
+          <>
+            {type !== 'Financial' && (
+              <TextField
+                control={control}
+                name="name"
+                label="Name"
+                accessibilityLabel="Name"
+                error={errors.name?.message}
+              />
+            )}
+
+            {type === 'Variable' && (
+              <>
+                <TextField
+                  control={control}
+                  name="merchant"
+                  label="Merchant, optional"
+                  accessibilityLabel="Merchant"
+                />
+                <Controller
+                  control={control}
+                  name="isEssential"
+                  render={({ field }) => (
+                    <Checkbox label="Essential" checked={field.value} onChange={field.onChange} />
+                  )}
+                />
+              </>
+            )}
+
+            {type === 'Discretionary' && (
+              <TextField
+                control={control}
+                name="occasion"
+                label="Occasion, optional"
+                accessibilityLabel="Occasion"
+              />
+            )}
+
+            {type === 'Financial' && (
+              <>
+                <TextField
+                  control={control}
+                  name="targetAsset"
+                  label="Target asset"
+                  accessibilityLabel="Target asset"
+                  placeholder="Such as Emergency Fund"
+                  hint="Money sent to one of your own Wallets is a Transfer, not a Financial Out."
+                  error={errors.targetAsset?.message}
+                />
+                <Field label="Asset type" error={errors.assetType?.message}>
+                  <Controller
+                    control={control}
+                    name="assetType"
+                    render={({ field }) => (
+                      <Choice
+                        options={AssetTypeSchema.options.map((option) => ({
+                          value: option,
+                          label: option,
+                          accessibilityLabel: `Asset type ${option}`,
+                        }))}
+                        value={field.value}
+                        onChange={(option) => {
+                          clearErrors('assetType');
+                          field.onChange(option);
+                        }}
+                      />
+                    )}
+                  />
+                </Field>
+              </>
+            )}
+
             <Controller
               control={control}
-              name="budgetPeriodId"
+              name="amount"
               render={({ field }) => (
-                <Choice
-                  options={periods.map((option) => ({
-                    value: option.id,
-                    label: formatMonth(option),
-                    accessibilityLabel: `Budget Period ${formatMonth(option)}`,
-                  }))}
-                  value={periodId}
-                  onChange={field.onChange}
+                <Field label={`Amount (${currency.symbol})`} error={errors.amount?.message}>
+                  <AmountInput
+                    label="Amount"
+                    currency={currency}
+                    value={field.value}
+                    onChangeText={field.onChange}
+                    onBlur={field.onBlur}
+                  />
+                </Field>
+              )}
+            />
+
+            <Controller
+              control={control}
+              name="walletId"
+              render={({ field }) => (
+                <WalletPicker
+                  label="Wallet"
+                  wallets={wallets}
+                  value={field.value}
+                  onChange={(id) => {
+                    clearErrors('walletId');
+                    field.onChange(id);
+                  }}
+                  error={errors.walletId?.message}
                 />
               )}
             />
-          )}
-          {period && !containsDate(period, date) && (
-            <WarningText
-              message={`This date is outside ${formatMonth(period)}. You can still save it there.`}
-            />
-          )}
-        </Field>
+            {!isSaved && (
+              <SpendingPreview
+                type={type}
+                walletId={walletId}
+                amount={toAmount(amount)}
+                currency={currency}
+              />
+            )}
 
-        <Text fontSize={14} color="color-8">
-          A saved transaction can&apos;t be edited yet. Check it before you save.
-        </Text>
-        <Button accessible onPress={() => save()}>
-          Save
-        </Button>
+            <Field label="Date" error={errors.transactionDate?.message}>
+              <Controller
+                control={control}
+                name="transactionDate"
+                render={({ field }) => (
+                  <DateChoice label="Date" value={date} onChange={field.onChange} />
+                )}
+              />
+            </Field>
+
+            <Field label="Budget Period" error={errors.budgetPeriodId?.message}>
+              {periods.length === 0 ? (
+                <YStack gap={8}>
+                  <Text fontSize={16} color="color">
+                    Spending is counted against a Budget Period, and none is open. Create one to save
+                    this.
+                  </Text>
+                  <Button accessible onPress={onCreatePeriod}>
+                    Create a Budget Period
+                  </Button>
+                </YStack>
+              ) : (
+                <Controller
+                  control={control}
+                  name="budgetPeriodId"
+                  render={({ field }) => (
+                    <Choice
+                      options={periods.map((option) => ({
+                        value: option.id,
+                        label: formatMonth(option),
+                        accessibilityLabel: `Budget Period ${formatMonth(option)}`,
+                      }))}
+                      value={periodId}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              )}
+              {period && !containsDate(period, date) && (
+                <WarningText
+                  message={`This date is outside ${formatMonth(period)}. You can still save it there.`}
+                />
+              )}
+            </Field>
+
+            <Text fontSize={14} color="color-8">
+              A saved transaction can&apos;t be edited yet. Check it before you save.
+            </Text>
+            <Button accessible onPress={() => save()}>
+              Save
+            </Button>
+          </>
+        )}
       </YStack>
     </ScrollView>
   );

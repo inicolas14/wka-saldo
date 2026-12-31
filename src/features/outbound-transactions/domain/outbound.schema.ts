@@ -8,12 +8,19 @@ import type { TransactionDate } from '@/shared/domain/transaction-date';
 export const OutboundTypeSchema = z.enum(['Fixed', 'Variable', 'Discretionary', 'Financial']);
 export type OutboundType = z.infer<typeof OutboundTypeSchema>;
 
-/** What the user enters to record a Variable Expense. */
-export type CreateVariableExpense = {
-  type: 'Variable';
-  name: string;
-  merchant?: string;
-  isEssential: boolean;
+/** Where the money of a Financial Out can go. */
+export const AssetTypeSchema = z.enum([
+  'Savings',
+  'Stocks',
+  'Crypto',
+  'REITs',
+  'Insurance',
+  'Other',
+]);
+export type AssetType = z.infer<typeof AssetTypeSchema>;
+
+/** What the user enters for a transaction of any type. */
+type CreateSharedFields = {
   amount: Money;
   /** The Wallet the money left, or null when none is chosen. */
   walletId: WalletId | null;
@@ -22,4 +29,30 @@ export type CreateVariableExpense = {
   budgetPeriodId: BudgetPeriodId | null;
 };
 
-export type CreateOutbound = CreateVariableExpense;
+export type CreateVariableExpense = CreateSharedFields & {
+  type: 'Variable';
+  name: string;
+  merchant?: string;
+  isEssential: boolean;
+};
+
+export type CreateDiscretionaryExpense = CreateSharedFields & {
+  type: 'Discretionary';
+  name: string;
+  occasion?: string;
+};
+
+export type CreateFinancialOut = CreateSharedFields & {
+  type: 'Financial';
+  targetAsset: string;
+  /** Null when none is chosen. */
+  assetType: AssetType | null;
+};
+
+export type CreateOutbound =
+  | CreateVariableExpense
+  | CreateDiscretionaryExpense
+  | CreateFinancialOut;
+
+/** The types a transaction can be recorded as. */
+export type RecordableType = CreateOutbound['type'];

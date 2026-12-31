@@ -5,7 +5,7 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { createUnitOfWork as createBudgetUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
 import { recordOutbound } from '@/features/outbound-transactions/application/record-outbound';
-import type { CreateOutbound } from '@/features/outbound-transactions/domain/outbound.schema';
+import type { CreateVariableExpense } from '@/features/outbound-transactions/domain/outbound.schema';
 import { createUnitOfWork as createOutboundUnitOfWork } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
@@ -79,7 +79,7 @@ function addDecember(): BudgetPeriodId {
 function addGroceries(
   walletId: WalletId,
   budgetPeriodId: BudgetPeriodId,
-  input: Partial<CreateOutbound> = {},
+  input: Partial<CreateVariableExpense> = {},
 ) {
   const result = recordOutbound(createOutboundUnitOfWork(database), {
     type: 'Variable',
@@ -101,7 +101,7 @@ const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('butto
 const type = (label: string, text: string) =>
   fireEvent.changeText(screen.getByLabelText(label), text);
 
-const choose = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
+const choose = (name: string | RegExp) => fireEvent.press(screen.getByRole('radio', { name }));
 
 async function chooseDate(date: Date) {
   mockPickedDate = date;
@@ -123,6 +123,7 @@ test('the user records a Variable Expense and sees it in the list and its Wallet
   await press('Add a transaction');
 
   expect(screen).toHavePathname('/add-transaction');
+  await choose(/^Type Variable/);
   expect(screen.getByRole('checkbox', { name: 'Essential' })).toBeChecked();
   expect(screen.getByRole('button', { name: 'Date, Tue Dec 15 2026' })).toBeOnTheScreen();
   expect(screen.getByRole('radio', { name: 'Budget Period December 2026' })).toBeChecked();
@@ -153,6 +154,7 @@ test('with no Budget Period the form explains that one is needed and offers it',
   addWallet('Visa', 'CreditCard', 100000);
   await openTransactionsTab();
   await press('Add a transaction');
+  await choose(/^Type Variable/);
 
   expect(screen.getByText(/none is open/)).toBeOnTheScreen();
   await type('Name', 'Dinner');
@@ -185,6 +187,7 @@ test('the suggested period follows the date until the user picks one', async () 
   addDecember();
   await openTransactionsTab();
   await press('Add a transaction');
+  await choose(/^Type Variable/);
   const december = () => screen.getByRole('radio', { name: 'Budget Period December 2026' });
 
   await chooseDate(new Date(2026, 10, 30));
@@ -217,6 +220,7 @@ test('a refused entry names the problem and keeps everything typed', async () =>
   addDecember();
   await openTransactionsTab();
   await press('Add a transaction');
+  await choose(/^Type Variable/);
 
   await press('Save');
 
@@ -239,6 +243,105 @@ test('a refused entry names the problem and keeps everything typed', async () =>
   );
   expect(screen.getByLabelText('Name')).toHaveDisplayValue('Shoes');
   expect(screen.getByLabelText('Amount')).toHaveDisplayValue('115');
+});
+
+test('the type comes first, and switching it keeps the amount, Wallet, date and period', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember();
+  await openTransactionsTab();
+  await press('Add a transaction');
+
+  // Nothing is chosen, and no field is asked for until something is.
+  for (const radio of screen.getAllByRole('radio', { name: /^Type / })) {
+    expect(radio).not.toBeChecked();
+  }
+  expect(screen.queryByLabelText('Amount')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: 'Save' })).not.toBeOnTheScreen();
+  expect(screen.getByText(/A regular part of life/)).toBeOnTheScreen();
+  expect(screen.getByText(/An occasional want/)).toBeOnTheScreen();
+
+  await choose(/^Type Variable/);
+  await type('Amount', '350');
+  await choose('Wallet GCash');
+  await chooseDate(new Date(2026, 10, 30));
+  await choose('Budget Period December 2026');
+
+  await choose(/^Type Financial Out/);
+
+  expect(screen.getByRole('radio', { name: /^Type Financial Out/ })).toBeChecked();
+  expect(screen.queryByLabelText('Name')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('checkbox', { name: 'Essential' })).not.toBeOnTheScreen();
+  expect(screen.getByText(/to one of your own Wallets is a Transfer/)).toBeOnTheScreen();
+  expect(screen.getByLabelText('Amount')).toHaveDisplayValue('350');
+  expect(screen.getByRole('radio', { name: 'Wallet GCash' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Date, Mon Nov 30 2026' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Budget Period December 2026' })).toBeChecked();
+
+  await press('Save');
+
+  expect(screen.getByText('Enter where the money went.')).toBeOnTheScreen();
+  expect(screen.getByText('Choose an asset type.')).toBeOnTheScreen();
+
+  await type('Target asset', 'Emergency Fund');
+  await choose('Asset type Savings');
+  await press('Save');
+
+  expect(listedTransactions()).toEqual(['Emergency Fund, Financial Out, GCash, ₱350.00']);
+
+  await act(() => router.navigate('/wallets'));
+  await press(/^GCash/);
+  await press(/^Emergency Fund/);
+
+  expect(screen.getByRole('heading', { name: 'Emergency Fund' })).toBeOnTheScreen();
+  expect(details()).toContain('Type, Financial Out');
+  expect(details()).toContain('Asset type, Savings');
+});
+
+test('a Discretionary Expense is listed, named in its Wallet and shown with its occasion', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember();
+  await openTransactionsTab();
+  await press('Add a transaction');
+  await choose(/^Type Discretionary/);
+  await press('Save');
+
+  expect(screen.getByText('Enter a name.')).toBeOnTheScreen();
+
+  await type('Name', 'Concert');
+  await type('Occasion', 'Birthday');
+  await type('Amount', '500');
+  await choose('Wallet GCash');
+  await press('Save');
+
+  expect(listedTransactions()).toEqual(['Concert, Discretionary, GCash, ₱500.00']);
+
+  await act(() => router.navigate('/wallets'));
+  await press(/^GCash/);
+  await press(/^Concert/);
+
+  expect(details()).toContain('Type, Discretionary');
+  expect(details()).toContain('Occasion, Birthday');
+});
+
+test('the list can be filtered by type, and says when a type has nothing', async () => {
+  const gcash = addWallet('GCash', 'EWallet', 200000);
+  addGroceries(gcash, addDecember());
+  await openTransactionsTab();
+
+  expect(screen.getByRole('radio', { name: 'Show all types' })).toBeChecked();
+
+  await choose('Show Discretionary');
+
+  expect(screen.getByText('No Discretionary transactions yet.')).toBeOnTheScreen();
+  expect(screen.queryByTestId('transaction')).not.toBeOnTheScreen();
+
+  await choose('Show Variable');
+
+  expect(listedTransactions()).toEqual(['Groceries, Variable, GCash, ₱350.50']);
+
+  await choose('Show all types');
+
+  expect(listedTransactions()).toEqual(['Groceries, Variable, GCash, ₱350.50']);
 });
 
 /** What a screen reader calls each detail of the open transaction, top to bottom. */

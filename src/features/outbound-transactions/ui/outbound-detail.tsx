@@ -17,7 +17,8 @@ type OutboundDetailProps = {
 
 /** A transaction's name above everything recorded about it. Details left empty are not shown. */
 export function OutboundDetail({ transaction, currency }: OutboundDetailProps) {
-  const { name, type, amount, date, walletName, budgetPeriod, merchant, isEssential } = transaction;
+  const { name, type, amount, date, walletName, budgetPeriod } = transaction;
+  const { merchant, isEssential, occasion, assetType } = transaction;
 
   return (
     <ScrollView>
@@ -34,6 +35,8 @@ export function OutboundDetail({ transaction, currency }: OutboundDetailProps) {
         {isEssential !== null && (
           <DetailRow label="Essential" value={isEssential ? 'Yes' : 'No'} />
         )}
+        {occasion !== null && <DetailRow label="Occasion" value={occasion} />}
+        {assetType !== null && <DetailRow label="Asset type" value={assetType} />}
       </YStack>
     </ScrollView>
   );

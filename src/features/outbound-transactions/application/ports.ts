@@ -6,23 +6,28 @@ import type { BudgetPeriodId, OutboundId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
-import type { OutboundType } from '../domain/outbound.schema';
+import type { AssetType, OutboundType } from '../domain/outbound.schema';
 
-/** A Variable Expense to save, tagged to a whole Budget Period. */
-export type NewOutbound = {
-  type: 'Variable';
-  name: string;
-  merchant: string | null;
-  isEssential: boolean;
+type NewSharedFields = {
   amount: Money;
   walletId: WalletId;
   transactionDate: TransactionDate;
   budgetPeriodId: BudgetPeriodId;
 };
 
+/** The type of a transaction to save and the details that type has. */
+export type NewTypeDetails =
+  | { type: 'Variable'; name: string; merchant: string | null; isEssential: boolean }
+  | { type: 'Discretionary'; name: string; occasion: string | null }
+  | { type: 'Financial'; targetAsset: string; assetType: AssetType };
+
+/** A transaction to save, tagged to a whole Budget Period. */
+export type NewOutbound = NewSharedFields & NewTypeDetails;
+
 export type ListedOutbound = {
   id: OutboundId;
   type: OutboundType;
+  /** The name entered, or a Financial Out's target asset. */
   name: string;
   walletName: string;
   amount: Money;
@@ -37,13 +42,20 @@ export type OutboundDetails = ListedOutbound & {
   merchant: string | null;
   /** Null on types that aren't marked essential or not. */
   isEssential: boolean | null;
+  /** Null when none was entered, and on types that have no occasion. */
+  occasion: string | null;
+  /** Null on types other than Financial Out. */
+  assetType: AssetType | null;
 };
 
 export interface OutboundRepository {
   /** Saves a transaction that is not voided, with the details of its type. */
   insert(outbound: NewOutbound): OutboundId;
-  /** The transactions that are not voided, newest first: by date, then by id. */
-  list(): ListedOutbound[];
+  /**
+   * The transactions that are not voided, newest first: by date, then by id. With a type, only
+   * the transactions of that type.
+   */
+  list(type?: OutboundType): ListedOutbound[];
   get(id: OutboundId): OutboundDetails | null;
 }
 

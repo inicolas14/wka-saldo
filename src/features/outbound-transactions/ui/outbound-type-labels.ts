@@ -1,4 +1,4 @@
-import type { OutboundType } from '../domain/outbound.schema';
+import type { OutboundType, RecordableType } from '../domain/outbound.schema';
 
 export const OUTBOUND_TYPE_LABELS: Record<OutboundType, string> = {
   Fixed: 'Fixed',
@@ -6,3 +6,16 @@ export const OUTBOUND_TYPE_LABELS: Record<OutboundType, string> = {
   Discretionary: 'Discretionary',
   Financial: 'Financial Out',
 };
+
+const DESCRIPTIONS: Record<RecordableType, string> = {
+  Variable: 'A regular part of life, such as groceries, transport or usual meals.',
+  Discretionary: 'An occasional want, such as shopping, leisure or entertainment.',
+  Financial: 'Money put into savings or investments kept outside Saldo.',
+};
+
+/** The types a transaction can be recorded as, in the order they are offered. */
+export const RECORDABLE_TYPES = (Object.keys(DESCRIPTIONS) as RecordableType[]).map((type) => ({
+  type,
+  label: OUTBOUND_TYPE_LABELS[type],
+  description: DESCRIPTIONS[type],
+}));

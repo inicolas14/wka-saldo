@@ -5,24 +5,48 @@ import type { Currency } from '@/shared/domain/currency';
 import { formatMoney } from '@/shared/domain/money';
 import type { OutboundId } from '@/shared/domain/ids';
 import { formatTransactionDate } from '@/shared/lib/local-date';
+import { Choice, type ChoiceOption } from '@/shared/ui/choice';
 import { MoneyText } from '@/shared/ui/money-text';
 
 import type { OutboundDay } from '../application/list-outbound';
 import type { ListedOutbound } from '../application/ports';
-import { OUTBOUND_TYPE_LABELS } from './outbound-type-labels';
+import type { RecordableType } from '../domain/outbound.schema';
+import { OUTBOUND_TYPE_LABELS, RECORDABLE_TYPES } from './outbound-type-labels';
+
+/** The type the list is narrowed to, or `All`. */
+export type TypeFilter = RecordableType | 'All';
+
+const FILTER_OPTIONS: ChoiceOption<TypeFilter>[] = [
+  { value: 'All', label: 'All', accessibilityLabel: 'Show all types' },
+  ...RECORDABLE_TYPES.map(({ type, label }) => ({
+    value: type,
+    label,
+    accessibilityLabel: `Show ${label}`,
+  })),
+];
 
 type OutboundListProps = {
   days: OutboundDay[];
   currency: Currency;
+  filter: TypeFilter;
+  onFilter: (filter: TypeFilter) => void;
   onAdd: () => void;
   onOpen: (id: OutboundId) => void;
 };
 
 /**
- * A button to add a transaction above the transactions of each day, under its date, in the order
- * given. Pressing a transaction opens it.
+ * A button to add a transaction and a choice of type above the transactions of each day, under its
+ * date, in the order given. With a type filtered and no days, a message says it has none. Pressing a
+ * transaction opens it.
  */
-export function OutboundList({ days, currency, onAdd, onOpen }: OutboundListProps) {
+export function OutboundList({
+  days,
+  currency,
+  filter,
+  onFilter,
+  onAdd,
+  onOpen,
+}: OutboundListProps) {
   return (
     <SectionList
       sections={days.map(({ date, transactions }) => ({ date, data: transactions }))}
@@ -30,9 +54,19 @@ export function OutboundList({ days, currency, onAdd, onOpen }: OutboundListProp
       contentContainerStyle={styles.content}
       stickySectionHeadersEnabled={false}
       ListHeaderComponent={
-        <Button accessible onPress={onAdd}>
-          Add a transaction
-        </Button>
+        <YStack gap={12}>
+          <Button accessible onPress={onAdd}>
+            Add a transaction
+          </Button>
+          <Choice options={FILTER_OPTIONS} value={filter} onChange={onFilter} />
+        </YStack>
+      }
+      ListEmptyComponent={
+        filter === 'All' ? undefined : (
+          <Text pt={20} fontSize={16} text="center" color="color">
+            No {OUTBOUND_TYPE_LABELS[filter]} transactions yet.
+          </Text>
+        )
       }
       renderSectionHeader={({ section }) => (
         <Text role="heading" pt={20} pb={8} fontSize={14} fontWeight="700" color="color-8">
