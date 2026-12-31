@@ -18,6 +18,18 @@ export function standingLoan(
   return { ...loan, ...loanStanding(loan, payments, toTransactionDate(now)) };
 }
 
+/** Whether any of these Loans still has something owed as of `now`. */
+export function isAnyUnsettled(repositories: Repositories, loans: Loan[], now: Date): boolean {
+  return loans.some((loan) => !standingLoan(repositories, loan, now).isSettled);
+}
+
+/** The Loan with this id. Throws when there is none. */
+export function requireLoan({ loans }: Repositories, id: LoanId): Loan {
+  const loan = loans.get(id);
+  if (!loan) throw new Error(`Loan ${id} does not exist`);
+  return loan;
+}
+
 /** The Loan with this id as of `now`, or null when there is none. */
 export function getLoan(
   repositories: Repositories,

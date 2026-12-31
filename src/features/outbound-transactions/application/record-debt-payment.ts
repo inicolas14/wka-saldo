@@ -6,7 +6,7 @@ import { err, ok, type Result } from '@/shared/lib/result';
 import type { CreateDebtPayment } from '../domain/loan.schema';
 import { outboundEntries } from '../domain/outbound.rules';
 import { checkSpending, taggedPeriod, type SpendingError } from './check-spending';
-import { standingLoan } from './get-loan';
+import { requireLoan, standingLoan } from './get-loan';
 import type { UnitOfWork } from './ports';
 
 export type DebtPaymentError =
@@ -34,8 +34,7 @@ export function recordDebtPayment(
   const { amount, walletId, transactionDate, tag } = checked.value;
 
   return unitOfWork.run<DebtPaymentId, DebtPaymentError>((repositories) => {
-    const loan = repositories.loans.get(loanId);
-    if (!loan) throw new Error(`Loan ${loanId} does not exist`);
+    const loan = requireLoan(repositories, loanId);
     const { isSettled, balance } = standingLoan(repositories, loan, now);
     if (isSettled) return err('LoanSettled');
     if (transactionDate < loan.startDate) return err('DateBeforeLoan');

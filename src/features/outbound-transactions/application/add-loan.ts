@@ -6,7 +6,7 @@ import { err, ok, type Result } from '@/shared/lib/result';
 
 import { isInterestRate, isTerm, principalOwedAfter } from '../domain/loan.rules';
 import type { CreateLoan } from '../domain/loan.schema';
-import { standingLoan } from './get-loan';
+import { isAnyUnsettled } from './get-loan';
 import type { NewLoan, UnitOfWork } from './ports';
 
 export type LoanError =
@@ -31,7 +31,7 @@ export type LoanError =
  * The Loan to save, with its text trimmed, a blank lender left out and the principal owed worked
  * out when none is entered, or why the input is refused whatever is already saved.
  */
-function checkLoan(input: CreateLoan, now: Date): Result<NewLoan, LoanError> {
+export function checkLoan(input: CreateLoan, now: Date): Result<NewLoan, LoanError> {
   const { principal, rateUnit, term, interestType, replacedPayment } = input;
   const { startDate, dueDay, paymentsMade } = input;
   const name = input.name.trim();
@@ -82,9 +82,7 @@ export function addLoan(
   const added = checked.value;
 
   return unitOfWork.run<LoanId, LoanError>((repositories) => {
-    const isTaken = repositories.loans
-      .listNamed(added.name)
-      .some((named) => !standingLoan(repositories, named, now).isSettled);
+    const isTaken = isAnyUnsettled(repositories, repositories.loans.listNamed(added.name), now);
     return isTaken ? err('NameTaken') : ok(repositories.loans.insert(added));
   });
 }

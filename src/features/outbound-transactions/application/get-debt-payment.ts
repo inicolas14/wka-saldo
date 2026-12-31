@@ -2,6 +2,7 @@ import type { DebtPaymentId } from '@/shared/domain/ids';
 import { addMoney } from '@/shared/domain/money';
 import type { Money } from '@/shared/domain/money.schema';
 
+import { requireLoan } from './get-loan';
 import { listLoanPayments } from './list-loan-payments';
 import type { Repositories, StoredDebtPayment } from './ports';
 
@@ -25,8 +26,7 @@ export function getDebtPayment(
   const stored = repositories.debtPayments.get(id);
   if (!stored) return null;
   const { loanName, ...payment } = stored;
-  const loan = repositories.loans.get(payment.loanId);
-  if (!loan) throw new Error(`Loan ${payment.loanId} does not exist`);
+  const loan = requireLoan(repositories, payment.loanId);
   const listed = listLoanPayments(repositories, payment.loanId).find((one) => one.id === id);
   return {
     ...payment,

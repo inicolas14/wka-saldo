@@ -12,6 +12,11 @@ export type LoanPayment = RecordedDebtPayment & {
   installmentNumber: number | null;
 };
 
+/** Whether the Loan has any payment, voided ones included. */
+export function loanHasPayments({ debtPayments }: Repositories, loanId: LoanId): boolean {
+  return debtPayments.loanHasPayments(loanId);
+}
+
 /** The payments of the Loan that are not voided, newest first: by date, then by id. */
 export function listLoanPayments(
   { loans, debtPayments }: Repositories,

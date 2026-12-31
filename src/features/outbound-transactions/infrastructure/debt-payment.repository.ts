@@ -63,6 +63,13 @@ export function createDebtPaymentRepository(database: Database): DebtPaymentRepo
         .where(and(eq(debtPayment.loanId, loanId), eq(debtPayment.isVoided, false)))
         .orderBy(desc(debtPayment.transactionDate), desc(debtPayment.id))
         .all(),
+    loanHasPayments: (loanId) =>
+      database
+        .select({ id: debtPayment.id })
+        .from(debtPayment)
+        .where(eq(debtPayment.loanId, loanId))
+        .limit(1)
+        .get() !== undefined,
     get: (id) =>
       database
         .select({

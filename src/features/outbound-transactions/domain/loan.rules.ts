@@ -109,6 +109,17 @@ function nextDueDate(
   return isAhead ? date : dueDateIn(addMonths(month, 1), dueDay);
 }
 
+/**
+ * The monthly payments made on the Loan: those made before it was added, plus the Installments
+ * among these payments.
+ */
+export function totalPaymentsMade(
+  { paymentsMade }: Pick<LoanFigures, 'paymentsMade'>,
+  payments: LoanPaymentFigures[],
+): number {
+  return paymentsMade + installmentsAmong(payments).length;
+}
+
 /** Where a Loan stands on a day. */
 export type LoanStanding = {
   /** The principal still owed. */
@@ -149,7 +160,7 @@ export function loanStanding(
   const isMonthPaid = installments.some(({ date }) => isSameMonth(monthOf(date), currentMonth));
   return {
     balance,
-    remainingPayments: Math.max(loan.term - loan.paymentsMade - installments.length, 0),
+    remainingPayments: Math.max(loan.term - totalPaymentsMade(loan, payments), 0),
     calculatedPayment,
     monthlyPayment: loan.replacedPayment ?? calculatedPayment,
     isSettled,

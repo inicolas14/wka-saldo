@@ -30,6 +30,13 @@ export function createLoanRepository(database: Database): LoanRepository {
         .values({ ...added, nameKey: nameKeyOf(added.name) })
         .returning({ id: loan.id })
         .get().id,
+    update: ({ id, ...saved }) =>
+      database
+        .update(loan)
+        .set({ ...saved, nameKey: nameKeyOf(saved.name) })
+        .where(eq(loan.id, id))
+        .run(),
+    delete: (id) => database.delete(loan).where(eq(loan.id, id)).run(),
     listNamed: (name) =>
       database
         .select(loanColumns)

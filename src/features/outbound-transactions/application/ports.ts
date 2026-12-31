@@ -122,6 +122,10 @@ export type NewLoan = Omit<Loan, 'id'>;
 
 export interface LoanRepository {
   insert(loan: NewLoan): LoanId;
+  /** Saves every field of the Loan. */
+  update(loan: Loan): void;
+  /** Deletes the Loan. Throws when it has payments. */
+  delete(id: LoanId): void;
   /** The Loans with this name, ignoring case. */
   listNamed(name: string): Loan[];
   /** Every Loan. */
@@ -161,6 +165,8 @@ export interface DebtPaymentRepository {
   insert(payment: NewDebtPayment): DebtPaymentId;
   /** The payments of this Loan that are not voided, newest first: by date, then by id. */
   listForLoan(loanId: LoanId): RecordedDebtPayment[];
+  /** Whether any payment of this Loan is saved, voided ones included. */
+  loanHasPayments(loanId: LoanId): boolean;
   get(id: DebtPaymentId): StoredDebtPayment | null;
 }
 
