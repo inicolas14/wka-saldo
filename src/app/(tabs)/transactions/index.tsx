@@ -21,5 +21,12 @@ export default function TransactionsScreen() {
     );
   }
 
-  return <OutboundList days={days} currency={currency} onAdd={addTransaction} />;
+  return (
+    <OutboundList
+      days={days}
+      currency={currency}
+      onAdd={addTransaction}
+      onOpen={(id) => router.push({ pathname: '/transaction/[id]', params: { id } })}
+    />
+  );
 }

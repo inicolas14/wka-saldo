@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FlatList, StyleSheet } from 'react-native';
+import { FlatList, Pressable, StyleSheet } from 'react-native';
 import { Text, XStack, YStack } from 'tamagui';
 
 import type { Currency } from '@/shared/domain/currency';
@@ -29,18 +29,23 @@ function describeEntry({ sourceType, counterpart }: WalletEntry): string {
   return `${TRANSFER_DESCRIPTIONS[counterpart.flow]} ${counterpart.name}`;
 }
 
+/** The name of the record behind an entry, and how to open the record. */
+export type EntryLink = { name: string; onOpen: () => void };
+
 type WalletDetailProps = {
   wallet: WalletWithEntries;
   currency: Currency;
   /** Shown under the balance. */
   actions?: ReactNode;
+  /** The link to the record behind an entry, or undefined when the entry opens nothing. */
+  linkFor: (entry: WalletEntry) => EntryLink | undefined;
 };
 
 /**
  * A Wallet's name, type, whether it is archived, and balance, above its entries in the order
- * given.
+ * given. A linked entry shows the name of its record, and pressing it opens the record.
  */
-export function WalletDetail({ wallet, currency, actions }: WalletDetailProps) {
+export function WalletDetail({ wallet, currency, actions, linkFor }: WalletDetailProps) {
   return (
     <FlatList
       data={wallet.entries}
@@ -71,13 +76,23 @@ export function WalletDetail({ wallet, currency, actions }: WalletDetailProps) {
         </YStack>
       }
       ListEmptyComponent={<EmptyState message="No entries yet." />}
-      renderItem={({ item }) => <EntryRow entry={item} currency={currency} />}
+      renderItem={({ item }) => (
+        <EntryRow entry={item} currency={currency} link={linkFor(item)} />
+      )}
     />
   );
 }
 
-function EntryRow({ entry, currency }: { entry: WalletEntry; currency: Currency }) {
-  return (
+function EntryRow({
+  entry,
+  currency,
+  link,
+}: {
+  entry: WalletEntry;
+  currency: Currency;
+  link: EntryLink | undefined;
+}) {
+  const row = (
     <XStack
       py={12}
       gap={12}
@@ -87,7 +102,7 @@ function EntryRow({ entry, currency }: { entry: WalletEntry; currency: Currency 
       borderColor="border-color">
       <YStack flex={1} gap={2}>
         <Text fontSize={16} color="color">
-          {describeEntry(entry)}
+          {link?.name ?? describeEntry(entry)}
         </Text>
         <Text fontSize={14} color="color-8">
           {formatTransactionDate(entry.date)}
@@ -95,6 +110,13 @@ function EntryRow({ entry, currency }: { entry: WalletEntry; currency: Currency 
       </YStack>
       <MoneyText amount={entry.change} currency={currency} signed fontSize={16} />
     </XStack>
+  );
+  if (!link) return row;
+
+  return (
+    <Pressable accessibilityRole="button" onPress={link.onOpen}>
+      {row}
+    </Pressable>
   );
 }
 

@@ -4,10 +4,15 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { createUnitOfWork as createBudgetUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { recordOutbound } from '@/features/outbound-transactions/application/record-outbound';
+import type { CreateOutbound } from '@/features/outbound-transactions/domain/outbound.schema';
+import { createUnitOfWork as createOutboundUnitOfWork } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
 import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
+import { transferMoney } from '@/features/wallets-and-ledger/application/transfer-money';
 import type { CreateWallet } from '@/features/wallets-and-ledger/domain/wallet.schema';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import type { BudgetPeriodId, WalletId } from '@/shared/domain/ids';
 import { MoneySchema } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { openDatabase } from '@/shared/infrastructure/db/client';
@@ -43,23 +48,50 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-function addWallet(name: string, walletType: CreateWallet['walletType'], units: number) {
-  openWallet(createUnitOfWork(database), {
+function addWallet(
+  name: string,
+  walletType: CreateWallet['walletType'],
+  units: number,
+): WalletId {
+  const result = openWallet(createUnitOfWork(database), {
     name,
     walletType,
     openingBalance: MoneySchema.parse(units),
     openingDate: TransactionDateSchema.parse('2026-12-01'),
   });
+  if (!result.ok) throw new Error('The Wallet could not be opened');
+  return result.value;
 }
 
-function addDecember() {
-  createBudgetPeriod(createBudgetUnitOfWork(database), {
+function addDecember(): BudgetPeriodId {
+  const result = createBudgetPeriod(createBudgetUnitOfWork(database), {
     month: 12,
     year: 2026,
     split: 'Whole',
     splitLength: null,
     useSplitNextMonth: false,
   });
+  if (!result.ok) throw new Error('The Budget Period could not be created');
+  return result.value;
+}
+
+/** Saves a Variable Expense of ₱350.50 on 10 December. */
+function addGroceries(
+  walletId: WalletId,
+  budgetPeriodId: BudgetPeriodId,
+  input: Partial<CreateOutbound> = {},
+) {
+  const result = recordOutbound(createOutboundUnitOfWork(database), {
+    type: 'Variable',
+    name: 'Groceries',
+    isEssential: true,
+    amount: MoneySchema.parse(35050),
+    walletId,
+    budgetPeriodId,
+    transactionDate: TransactionDateSchema.parse('2026-12-10'),
+    ...input,
+  });
+  if (!result.ok) throw new Error('The transaction could not be saved');
 }
 
 const openTransactionsTab = () => renderRouter('./src/app', { initialUrl: '/transactions' });
@@ -112,7 +144,7 @@ test('the user records a Variable Expense and sees it in the list and its Wallet
   await act(() => router.navigate('/wallets'));
   await press(/^GCash/);
 
-  expect(screen.getByText('Outbound Transaction')).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /Groceries/ })).toBeOnTheScreen();
   expect(screen.getByText('−₱350.50')).toBeOnTheScreen();
   expect(screen.getByText('₱1,649.50')).toBeOnTheScreen();
 });
@@ -207,4 +239,74 @@ test('a refused entry names the problem and keeps everything typed', async () =>
   );
   expect(screen.getByLabelText('Name')).toHaveDisplayValue('Shoes');
   expect(screen.getByLabelText('Amount')).toHaveDisplayValue('115');
+});
+
+/** What a screen reader calls each detail of the open transaction, top to bottom. */
+const details = () =>
+  screen.getAllByTestId('detail').map((row) => row.props.accessibilityLabel);
+
+test('tapping a listed transaction shows everything recorded about it', async () => {
+  addGroceries(addWallet('GCash', 'EWallet', 200000), addDecember(), {
+    merchant: 'SM',
+    isEssential: false,
+  });
+  await openTransactionsTab();
+
+  await press(/^Groceries/);
+
+  expect(screen).toHavePathname('/transaction/1');
+  expect(screen.getByRole('heading', { name: 'Groceries' })).toBeOnTheScreen();
+  expect(details()).toEqual([
+    'Type, Variable',
+    'Amount, ₱350.50',
+    'Date, Thu Dec 10 2026',
+    'Wallet, GCash',
+    'Budget Period, December 2026',
+    'Merchant, SM',
+    'Essential, No',
+  ]);
+  expect(screen.queryByRole('button', { name: /edit|void|delete/i })).not.toBeOnTheScreen();
+});
+
+test('a detail that was left empty is left out', async () => {
+  addGroceries(addWallet('GCash', 'EWallet', 200000), addDecember());
+  await openTransactionsTab();
+
+  await press(/^Groceries/);
+
+  expect(screen.queryByText('Merchant')).not.toBeOnTheScreen();
+  expect(details()).toContain('Essential, Yes');
+});
+
+test("a Wallet's entries name their transactions and open them", async () => {
+  const gcash = addWallet('GCash', 'EWallet', 200000);
+  const bank = addWallet('BPI', 'BankAccount', 100000);
+  addGroceries(gcash, addDecember());
+  transferMoney(createUnitOfWork(database), {
+    fromWalletId: gcash,
+    toWalletId: bank,
+    amount: MoneySchema.parse(1000),
+    fee: MoneySchema.parse(0),
+    transactionDate: TransactionDateSchema.parse('2026-12-12'),
+  });
+  await renderRouter('./src/app', { initialUrl: '/wallets' });
+  await press(/^GCash/);
+
+  expect(screen.getByText('Transfer to BPI')).toBeOnTheScreen();
+  expect(screen.getByText('Opening Balance')).toBeOnTheScreen();
+  expect(screen.queryByText('Outbound Transaction')).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /Transfer to/ })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('button', { name: /Opening Balance/ })).not.toBeOnTheScreen();
+
+  await press(/^Groceries/);
+
+  expect(screen).toHavePathname('/transaction/1');
+  expect(screen.getByRole('heading', { name: 'Groceries' })).toBeOnTheScreen();
+  expect(details()).toContain('Wallet, GCash');
+});
+
+test('a transaction that does not exist says so', async () => {
+  await renderRouter('./src/app', { initialUrl: '/transaction/99' });
+
+  expect(await screen.findByText("This transaction couldn't be found.")).toBeOnTheScreen();
 });
