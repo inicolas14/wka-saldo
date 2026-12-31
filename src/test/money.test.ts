@@ -8,6 +8,7 @@ import {
   MAX_AMOUNT,
   parseMoney,
   subtractMoney,
+  toAmountText,
 } from '@/shared/domain/money';
 import { MoneySchema } from '@/shared/domain/money.schema';
 
@@ -81,6 +82,15 @@ test.each([
   [KWD, -2500, '-KWD 2.500'],
 ])('formats %o amount %i as %s', (currency, units, expected) => {
   expect(formatMoney(money(units), currency)).toBe(expected);
+});
+
+test.each([
+  [150050, 2, '1500.50'],
+  [5, 2, '0.05'],
+  [1500, 0, '1500'],
+  [1500, 3, '1.500'],
+])('%i with %i decimals is typed as "%s"', (units, decimals, text) => {
+  expect(toAmountText(money(units), decimals)).toBe(text);
 });
 
 test('amounts add and subtract in smallest units', () => {

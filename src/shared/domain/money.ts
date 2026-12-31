@@ -34,14 +34,24 @@ export function isAmountInput(text: string, decimals: number): boolean {
   return text === '' || text === '.' || parseMoney(text, decimals) !== null;
 }
 
+/**
+ * The amount as an amount field holds it, such as "1234.56": the currency's decimals with no sign,
+ * symbol or grouping.
+ */
+export function toAmountText(amount: Money, decimals: number): string {
+  const digits = String(Math.abs(amount)).padStart(decimals + 1, '0');
+  if (decimals === 0) return digits;
+  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+}
+
 /** The amount with the currency's symbol and decimals, such as "₱1,234.56". */
 export function formatMoney(amount: Money, currency: Currency): string {
   const { code, symbol, decimals } = currency;
-  const digits = String(Math.abs(amount)).padStart(decimals + 1, '0');
-  const whole = digits.slice(0, digits.length - decimals).replace(/\B(?=(\d{3})+$)/g, ',');
-  const fraction = decimals === 0 ? '' : `.${digits.slice(-decimals)}`;
+  const [whole, fraction] = toAmountText(amount, decimals).split('.');
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',');
+  const shown = fraction === undefined ? grouped : `${grouped}.${fraction}`;
   const prefix = symbol === code ? `${symbol} ` : symbol;
-  return `${amount < 0 ? '-' : ''}${prefix}${whole}${fraction}`;
+  return `${amount < 0 ? '-' : ''}${prefix}${shown}`;
 }
 
 /** The amount led by + when it is above zero and − when it is below, such as "−₱20.00". */

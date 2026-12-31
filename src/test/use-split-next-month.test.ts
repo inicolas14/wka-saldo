@@ -1,10 +1,8 @@
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import { setUseSplitNextMonth } from '@/features/budgets-and-periods/application/set-use-split-next-month';
-import {
-  createRepositories,
-  createUnitOfWork,
-} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createRepositories } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 
 import { closePeriods } from './close-periods';
 import { createTestDatabase } from './database';

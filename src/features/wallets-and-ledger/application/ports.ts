@@ -28,6 +28,8 @@ export type RecordedEntry = {
   id: number;
   date: TransactionDate;
   sourceType: SourceType;
+  /** The id of the record its Posting was made for, unique within a source type. */
+  sourceId: number;
   direction: Direction;
   amount: Money;
   /** The name of the other Wallet in the same Posting, or null when there is none. */

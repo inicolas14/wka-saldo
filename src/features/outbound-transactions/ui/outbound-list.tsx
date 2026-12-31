@@ -1,0 +1,153 @@
+import type { ReactElement } from 'react';
+import { SectionList, StyleSheet } from 'react-native';
+import { Button, Text, YStack } from 'tamagui';
+
+import type { Currency } from '@/shared/domain/currency';
+import { formatMoney } from '@/shared/domain/money';
+import { formatTransactionDate } from '@/shared/lib/local-date';
+import { AmountRow } from '@/shared/ui/amount-row';
+import { Choice, type ChoiceOption } from '@/shared/ui/choice';
+
+import type { OutboundDay } from '../application/list-outbound';
+import type { ListedOutbound } from '../application/ports';
+import type { SpendingRef, SpendingType } from '../domain/outbound.schema';
+import { OUTBOUND_TYPE_LABELS, RECORDABLE_TYPES } from './outbound-type-labels';
+
+/** The type the list is narrowed to, or `All`. */
+export type TypeFilter = SpendingType | 'All';
+
+const FILTER_OPTIONS: ChoiceOption<TypeFilter>[] = [
+  { value: 'All', label: 'All', accessibilityLabel: 'Show all types' },
+  ...RECORDABLE_TYPES.map(({ type, label }) => ({
+    value: type,
+    label,
+    accessibilityLabel: `Show ${label}`,
+  })),
+];
+
+type OutboundListProps = {
+  days: OutboundDay[];
+  currency: Currency;
+  filter: TypeFilter;
+  onFilter: (filter: TypeFilter) => void;
+  onAdd: () => void;
+  onOpenBills: () => void;
+  onOpenLoans: () => void;
+  onOpen: (transaction: SpendingRef) => void;
+};
+
+/**
+ * Buttons to add a transaction and to open the Bills and the Loans, and a choice of type, above the
+ * transactions and Debt Payments of each day, under its date, in the order given. With a type
+ * filtered and no days, a message says it has none. Pressing a row opens it.
+ */
+export function OutboundList({
+  days,
+  currency,
+  filter,
+  onFilter,
+  onAdd,
+  onOpenBills,
+  onOpenLoans,
+  onOpen,
+}: OutboundListProps) {
+  return (
+    <OutboundDayList
+      days={days}
+      currency={currency}
+      header={
+        <YStack gap={12}>
+          <Button accessible onPress={onAdd}>
+            Add a transaction
+          </Button>
+          <Button accessible onPress={onOpenBills}>
+            Bills
+          </Button>
+          <Button accessible onPress={onOpenLoans}>
+            Loans
+          </Button>
+          <Choice options={FILTER_OPTIONS} value={filter} onChange={onFilter} />
+        </YStack>
+      }
+      emptyMessage={
+        filter === 'All' ? undefined : `No ${OUTBOUND_TYPE_LABELS[filter]} transactions yet.`
+      }
+      onOpen={onOpen}
+    />
+  );
+}
+
+type OutboundDayListProps = {
+  days: OutboundDay[];
+  currency: Currency;
+  header: ReactElement;
+  /** Shown when there are no days. */
+  emptyMessage?: string;
+  onOpen: (transaction: SpendingRef) => void;
+};
+
+/**
+ * The header above the transactions and Debt Payments of each day, under its date, in the order
+ * given. Pressing a row opens it.
+ */
+export function OutboundDayList({
+  days,
+  currency,
+  header,
+  emptyMessage,
+  onOpen,
+}: OutboundDayListProps) {
+  return (
+    <SectionList
+      sections={days.map(({ date, transactions }) => ({ date, data: transactions }))}
+      keyExtractor={({ type, id }) => `${type}-${id}`}
+      contentContainerStyle={styles.content}
+      stickySectionHeadersEnabled={false}
+      ListHeaderComponent={header}
+      ListEmptyComponent={
+        emptyMessage === undefined ? undefined : (
+          <Text pt={20} fontSize={16} text="center" color="color">
+            {emptyMessage}
+          </Text>
+        )
+      }
+      renderSectionHeader={({ section }) => (
+        <Text role="heading" pt={20} pb={8} fontSize={14} fontWeight="700" color="color-8">
+          {formatTransactionDate(section.date)}
+        </Text>
+      )}
+      renderItem={({ item }) => (
+        <OutboundRow transaction={item} currency={currency} onPress={() => onOpen(item)} />
+      )}
+    />
+  );
+}
+
+function OutboundRow({
+  transaction,
+  currency,
+  onPress,
+}: {
+  transaction: ListedOutbound;
+  currency: Currency;
+  onPress: () => void;
+}) {
+  const { name, type, walletName, amount } = transaction;
+  const typeLabel = OUTBOUND_TYPE_LABELS[type];
+
+  return (
+    <AmountRow
+      testID="transaction"
+      title={name}
+      details={[`${typeLabel} · ${walletName}`]}
+      amount={amount}
+      currency={currency}
+      accessibilityLabel={`${name}, ${typeLabel}, ${walletName}, ${formatMoney(amount, currency)}`}
+      onPress={onPress}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { padding: 16 },
+});

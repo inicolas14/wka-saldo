@@ -1,27 +1,35 @@
 import { useState } from 'react';
 import { Alert, ScrollView } from 'react-native';
-import { Button, Text, XStack, YStack } from 'tamagui';
+import { Button, Text, YStack } from 'tamagui';
 
+import type { Currency } from '@/shared/domain/currency';
 import { formatTransactionDate } from '@/shared/lib/local-date';
 import type { Result } from '@/shared/lib/result';
 import { Checkbox } from '@/shared/ui/checkbox';
+import { DetailRow } from '@/shared/ui/detail-row';
 import { ErrorText } from '@/shared/ui/form-field';
 
 import type { ChangeSplitError } from '../application/change-split';
 import type { CloseBudgetPeriodError } from '../application/close-budget-period';
-import type { OpenedBudgetPeriod, OpenedSubPeriod } from '../application/get-budget-period';
+import type { OpenedBudgetPeriod } from '../application/get-budget-period';
+import type { PeriodSpending } from '../application/ports';
 import type { SetUseSplitNextMonthError } from '../application/set-use-split-next-month';
 import type { Split, SplitChoice } from '../domain/budget-period.schema';
 import { formatMonth } from './month';
 import { formatPeriodLabel } from './period-label';
+import { PeriodSpendingSection, type SpendingPart } from './period-spending';
 import { formatSplit } from './split';
 import { SplitField, SplitLengthField, USE_SPLIT_NEXT_MONTH_LABEL } from './split-fields';
 
 type ChangeError = ChangeSplitError | SetUseSplitNextMonthError | CloseBudgetPeriodError;
 
+const SPLIT_LOCKED_MESSAGE =
+  "The split can't be changed, because spending is recorded in one of its Sub-Periods.";
+
 const ERROR_MESSAGES: Record<ChangeError, string> = {
   InvalidSplitLength: 'That block length is not allowed.',
   PeriodClosed: 'This Budget Period is closed.',
+  SplitLocked: SPLIT_LOCKED_MESSAGE,
   PeriodNotEnded: "This month hasn't ended yet.",
   LateEntryDaysOver: 'The Late-Entry Days are over.',
 };
@@ -30,6 +38,9 @@ type ChangeResult = Result<unknown, ChangeError>;
 
 type BudgetPeriodDetailProps = {
   period: OpenedBudgetPeriod;
+  spending: PeriodSpending;
+  currency: Currency;
+  onOpenSpending: (part: SpendingPart) => void;
   onChangeSplit: (choice: SplitChoice) => ChangeResult;
   onChangeUseSplitNextMonth: (useSplitNextMonth: boolean) => ChangeResult;
   onClose: () => ChangeResult;
@@ -37,12 +48,16 @@ type BudgetPeriodDetailProps = {
 
 /**
  * A Budget Period's month, label, first and last day, closing date once closed, split, "Use this
- * split next month" box and Sub-Periods. The split and the box can be changed while the period is
- * open. A Close button shows when the period can be closed, and asks for confirmation before
- * calling `onClose`. A refusal returned by any callback is shown.
+ * split next month" box and spending, with its Sub-Periods. The split and the box can be changed
+ * while the period is open, except that a locked split is only shown, with the reason. A Close button shows when the
+ * period can be closed, and asks for confirmation before calling `onClose`. A refusal returned by
+ * any callback is shown.
  */
 export function BudgetPeriodDetail({
   period,
+  spending,
+  currency,
+  onOpenSpending,
   onChangeSplit,
   onChangeUseSplitNextMonth,
   onClose,
@@ -86,7 +101,16 @@ export function BudgetPeriodDetail({
           </>
         ) : (
           <YStack gap={12}>
-            <SplitControls choice={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            {period.isSplitLocked ? (
+              <YStack gap={4}>
+                <DetailRow label="Split" value={formatSplit(period)} />
+                <Text fontSize={14} color="color-8">
+                  {SPLIT_LOCKED_MESSAGE}
+                </Text>
+              </YStack>
+            ) : (
+              <SplitControls choice={period} onChange={(choice) => report(onChangeSplit(choice))} />
+            )}
             <Checkbox
               label={USE_SPLIT_NEXT_MONTH_LABEL}
               checked={period.useSplitNextMonth}
@@ -100,7 +124,12 @@ export function BudgetPeriodDetail({
             {error && <ErrorText message={ERROR_MESSAGES[error]} />}
           </YStack>
         )}
-        {period.subPeriods.length > 0 && <SubPeriodList subPeriods={period.subPeriods} />}
+        <PeriodSpendingSection
+          subPeriods={period.subPeriods}
+          spending={spending}
+          currency={currency}
+          onOpen={onOpenSpending}
+        />
       </YStack>
     </ScrollView>
   );
@@ -148,63 +177,5 @@ function SplitControls({
         </Text>
       )}
     </>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value: string }) {
-  return (
-    <XStack accessible justify="space-between" gap={12}>
-      <Text fontSize={16} color="color-8">
-        {label}
-      </Text>
-      <Text fontSize={16} color="color">
-        {value}
-      </Text>
-    </XStack>
-  );
-}
-
-/** The Sub-Periods in the order given, with today's outlined and marked "Today". */
-function SubPeriodList({ subPeriods }: { subPeriods: OpenedSubPeriod[] }) {
-  return (
-    <YStack gap={8} mt={8}>
-      <Text role="heading" fontSize={14} fontWeight="700" color="color-8">
-        Sub-Periods
-      </Text>
-      {subPeriods.map((subPeriod) => (
-        <SubPeriodRow key={subPeriod.id} subPeriod={subPeriod} />
-      ))}
-    </YStack>
-  );
-}
-
-/** One Sub-Period's days, read out as a single item. */
-function SubPeriodRow({ subPeriod }: { subPeriod: OpenedSubPeriod }) {
-  const { startDate, endDate, isToday } = subPeriod;
-  const start = formatTransactionDate(startDate);
-  const days = startDate === endDate ? start : `${start} to ${formatTransactionDate(endDate)}`;
-
-  return (
-    <XStack
-      testID="sub-period"
-      accessible
-      accessibilityLabel={isToday ? `${days}, today` : days}
-      p={12}
-      rounded={12}
-      bg="color-2"
-      borderWidth={1}
-      borderColor={isToday ? 'color' : 'color-2'}
-      items="center"
-      justify="space-between"
-      gap={12}>
-      <Text flex={1} fontSize={16} fontWeight={isToday ? '700' : '400'} color="color">
-        {days}
-      </Text>
-      {isToday && (
-        <Text fontSize={14} fontWeight="700" color="color">
-          Today
-        </Text>
-      )}
-    </XStack>
   );
 }

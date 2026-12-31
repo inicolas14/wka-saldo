@@ -5,11 +5,21 @@ import { renderRouter, screen } from 'expo-router/testing-library';
 import { Alert, AppState, type AlertButton, type AppStateStatus } from 'react-native';
 
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
+import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
 import {
   createUnitOfWork as createBudgetUnitOfWork,
 } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { recordOutbound } from '@/features/outbound-transactions/application/record-outbound';
+import type { PeriodTag } from '@/features/outbound-transactions/domain/tagging.rules';
+import {
+  createUnitOfWork as createOutboundUnitOfWork,
+} from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
+import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
 import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import { BudgetPeriodIdSchema } from '@/shared/domain/ids';
+import { MoneySchema } from '@/shared/domain/money.schema';
+import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { openDatabase } from '@/shared/infrastructure/db/client';
 
 import { closePeriods } from './close-periods';
@@ -46,9 +56,13 @@ const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('butto
 /** The names of the listed Budget Periods, top to bottom. */
 const listedMonths = () => screen.getAllByTestId('budget-period-month').map((row) => row.props.children);
 
-/** What a screen reader calls each listed Sub-Period, top to bottom. */
+/**
+ * What a screen reader calls each listed Sub-Period, top to bottom, leaving out "nothing spent".
+ */
 const listedSubPeriods = () =>
-  screen.getAllByTestId('sub-period').map((row) => row.props.accessibilityLabel);
+  screen
+    .getAllByTestId('sub-period')
+    .map((row) => row.props.accessibilityLabel.replace(', ₱0.00 spent', ''));
 
 test('the user creates their first Budget Period and finds it in the list', async () => {
   await openBudgetTab();
@@ -150,7 +164,6 @@ test('the user creates a period split every few days and sees its Sub-Periods', 
     'Thu Dec 31 2026',
   ]);
   expect(screen.getByText('Today')).toBeOnTheScreen();
-  expect(screen.queryByRole('button', { name: /Dec/ })).not.toBeOnTheScreen();
 });
 
 const radio = (name: string) => screen.getByRole('radio', { name });
@@ -205,6 +218,159 @@ test('the user changes the split of a period and sees the new Sub-Periods', asyn
 
   expect(screen.queryByRole('radio', { name: '10 days' })).not.toBeOnTheScreen();
   expect(screen.queryByTestId('sub-period')).not.toBeOnTheScreen();
+});
+
+/**
+ * Opens a Wallet and returns a function that saves a Variable Expense from it, dated 15 December.
+ */
+function openSpendingWallet() {
+  const today = TransactionDateSchema.parse('2026-12-15');
+  const wallet = openWallet(createUnitOfWork(database), {
+    name: 'GCash',
+    walletType: 'EWallet',
+    openingBalance: MoneySchema.parse(100000),
+    openingDate: today,
+  });
+  if (!wallet.ok) throw new Error('The Wallet could not be opened');
+
+  return (name: string, units: number, tag: PeriodTag) => {
+    const result = recordOutbound(createOutboundUnitOfWork(database), {
+      type: 'Variable',
+      name,
+      isEssential: true,
+      walletId: wallet.value,
+      tag,
+      amount: MoneySchema.parse(units),
+      transactionDate: today,
+    });
+    if (!result.ok) throw new Error('The transaction could not be saved');
+  };
+}
+
+/** The first Sub-Period there is, as a tag. */
+function firstSubPeriod(): PeriodTag {
+  const [{ id }] = database.select().from(subPeriod).all();
+  return { subPeriodId: id };
+}
+
+/** What a screen reader calls each listed transaction, top to bottom. */
+const listedTransactions = () =>
+  screen.getAllByTestId('transaction').map((row) => row.props.accessibilityLabel);
+
+test('the period screen totals its spending and opens the transactions of a Sub-Period', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await fireEvent.press(radio('Weekly'));
+  await press('Save');
+  await act(() => {
+    const spend = openSpendingWallet();
+    spend('Groceries', 10000, firstSubPeriod());
+    spend('Rent', 50000, { budgetPeriodId: BudgetPeriodIdSchema.parse(1) });
+  });
+
+  await press(/December 2026/);
+
+  expect(screen.getByRole('button', { name: 'Total spent, ₱600.00' })).toBeOnTheScreen();
+  expect(
+    screen.getByRole('button', { name: 'Tagged to the whole month, ₱500.00 spent' }),
+  ).toBeOnTheScreen();
+  expect(listedSubPeriods().slice(0, 2)).toEqual([
+    'Tue Dec 01 2026 to Mon Dec 07 2026, ₱100.00 spent',
+    'Tue Dec 08 2026 to Mon Dec 14 2026',
+  ]);
+
+  await press(/^Tue Dec 01 2026 to Mon Dec 07 2026/);
+
+  expect(screen).toHavePathname('/period-transactions');
+  expect(
+    screen.getByRole('heading', { name: 'Tue Dec 01 2026 to Mon Dec 07 2026' }),
+  ).toBeOnTheScreen();
+  expect(listedTransactions()).toEqual(['Groceries, Variable, GCash, ₱100.00']);
+
+  await act(() => router.back());
+  await press(/^Tue Dec 08 2026/);
+
+  expect(screen.getByText('No transactions.')).toBeOnTheScreen();
+
+  await act(() => router.back());
+  await press(/^Tagged to the whole month/);
+
+  expect(listedTransactions()).toEqual(['Rent, Variable, GCash, ₱500.00']);
+
+  await act(() => router.back());
+  await press(/^Total spent/);
+
+  expect(listedTransactions()).toEqual([
+    'Rent, Variable, GCash, ₱500.00',
+    'Groceries, Variable, GCash, ₱100.00',
+  ]);
+
+  await press(/^Groceries/);
+
+  expect(screen).toHavePathname('/transaction/1');
+});
+
+test('the totals include a transaction saved while the period screen is open', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await press('Save');
+  await act(() => {
+    openSpendingWallet();
+  });
+  await press(/December 2026/);
+
+  expect(screen.getByRole('button', { name: 'Total spent, ₱0.00' })).toBeOnTheScreen();
+  expect(screen.queryByText('Tagged to the whole month')).not.toBeOnTheScreen();
+
+  await act(() => router.push('/add-transaction'));
+  await fireEvent.press(screen.getByRole('radio', { name: /^Type Variable/ }));
+  await fireEvent.changeText(screen.getByLabelText('Name'), 'Fare');
+  await fireEvent.press(screen.getByRole('radio', { name: 'Wallet GCash' }));
+  await fireEvent.changeText(screen.getByLabelText('Amount'), '20');
+  await press('Save');
+
+  expect(screen).toHavePathname('/budget-period/1');
+  expect(screen.getByRole('button', { name: 'Total spent, ₱20.00' })).toBeOnTheScreen();
+});
+
+test('a closed period shows what it spent', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await press('Save');
+  await act(() => {
+    openSpendingWallet()('Groceries', 10000, { budgetPeriodId: BudgetPeriodIdSchema.parse(1) });
+  });
+  closePeriods(database);
+
+  await press(/December 2026/);
+  await press('Total spent, ₱100.00');
+
+  expect(listedTransactions()).toEqual(['Groceries, Variable, GCash, ₱100.00']);
+});
+
+test('a split with spending in a Sub-Period is only shown, with the reason', async () => {
+  await openBudgetTab();
+  await press('Create your first Budget Period');
+  await fireEvent.press(radio('Weekly'));
+  await press('Save');
+  await act(() => {
+    openSpendingWallet()('Groceries', 10000, firstSubPeriod());
+  });
+
+  await press(/December 2026/);
+
+  expect(screen.getByLabelText('Split, Weekly')).toBeOnTheScreen();
+  expect(
+    screen.getByText(
+      "The split can't be changed, because spending is recorded in one of its Sub-Periods.",
+    ),
+  ).toBeOnTheScreen();
+  expect(screen.queryByRole('radio')).not.toBeOnTheScreen();
+  expect(listedSubPeriods()).toHaveLength(5);
+
+  await fireEvent.press(tickBox());
+
+  expect(tickBox()).toBeChecked();
 });
 
 test('the next period starts from a split ticked on the period screen', async () => {

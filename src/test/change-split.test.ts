@@ -7,7 +7,7 @@ import type { SplitChoice } from '@/features/budgets-and-periods/domain/budget-p
 import {
   createRepositories,
   createUnitOfWork,
-} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+} from '@/features/outbound-transactions/infrastructure/unit-of-work';
 
 import { closePeriods } from './close-periods';
 import { createTestDatabase } from './database';

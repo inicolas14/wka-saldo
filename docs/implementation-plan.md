@@ -19,7 +19,7 @@ As of 2026-12-31. Code lives on the `dev` branch; `main` holds the documentation
 | 0 | Repo & Tooling Bootstrap | Done |
 | 1 | Wallets & Ledger | Done |
 | 2 | Budget Periods & Sub-Periods | Done |
-| 3 | Outbound Transactions (incl. Loans) | Not started |
+| 3 | Outbound Transactions (incl. Loans) | Done |
 | 4 | Inbound Transactions | Not started |
 | 5 | Transaction Corrections | Not started |
 | 6 | Allocations, Variance Snapshot, Carry-Over Pool | Not started |

@@ -5,7 +5,7 @@ import { balanceChange, walletBalance } from '../domain/ledger.rules';
 import type { Wallet } from '../domain/wallet.schema';
 import type { RecordedEntry, Repositories } from './ports';
 
-export type WalletEntry = Pick<RecordedEntry, 'id' | 'date' | 'sourceType'> & {
+export type WalletEntry = Pick<RecordedEntry, 'id' | 'date' | 'sourceType' | 'sourceId'> & {
   /** What the entry added to the balance, negative when it lowered it. */
   change: Money;
   /** The other Wallet the money went to or came from, or null when only one Wallet was involved. */
@@ -29,10 +29,11 @@ export function getWallet({ wallets, ledger }: Repositories, id: WalletId): Wall
     balance: walletBalance(walletType, ledger.totalsFor(id)),
     entries: ledger
       .entriesFor(id)
-      .map(({ id, date, sourceType, direction, amount, otherWalletName }) => ({
+      .map(({ id, date, sourceType, sourceId, direction, amount, otherWalletName }) => ({
         id,
         date,
         sourceType,
+        sourceId,
         change: balanceChange(walletType, direction, amount),
         counterpart:
           otherWalletName === null

@@ -23,3 +23,12 @@ export function ErrorText({ message }: { message?: string }) {
     </Text>
   );
 }
+
+/** A message about something that looks wrong but can still be saved, read out when it appears. */
+export function WarningText({ message }: { message: string }) {
+  return (
+    <Text role="alert" fontSize={14} color="orange-600">
+      {message}
+    </Text>
+  );
+}

@@ -1,11 +1,10 @@
 import { and, eq, ne } from 'drizzle-orm';
 
 import type { Database } from '@/shared/infrastructure/db/database';
+import { nameKeyOf } from '@/shared/infrastructure/db/name-key';
 
 import type { WalletRepository } from '../application/ports';
 import { wallet } from './wallet.table';
-
-const nameKeyOf = (name: string) => name.normalize('NFC').toLowerCase();
 
 const walletColumns = {
   id: wallet.id,

@@ -2,10 +2,8 @@ import { closeBudgetPeriod } from '@/features/budgets-and-periods/application/cl
 import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import { listBudgetPeriods } from '@/features/budgets-and-periods/application/list-budget-periods';
-import {
-  createRepositories,
-  createUnitOfWork,
-} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createRepositories } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 import { BudgetPeriodIdSchema } from '@/shared/domain/ids';
 
 import { createTestDatabase } from './database';

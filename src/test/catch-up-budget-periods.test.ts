@@ -5,10 +5,8 @@ import { createBudgetPeriod } from '@/features/budgets-and-periods/application/c
 import { getBudgetPeriod } from '@/features/budgets-and-periods/application/get-budget-period';
 import { listBudgetPeriods } from '@/features/budgets-and-periods/application/list-budget-periods';
 import type { SplitSettings } from '@/features/budgets-and-periods/domain/budget-period.schema';
-import {
-  createRepositories,
-  createUnitOfWork,
-} from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createRepositories } from '@/features/outbound-transactions/infrastructure/unit-of-work';
 
 import { createTestDatabase } from './database';
 

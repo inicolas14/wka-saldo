@@ -1,5 +1,6 @@
 import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
-import type { BudgetPeriodId } from '@/shared/domain/ids';
+import type { BudgetPeriodId, SubPeriodId } from '@/shared/domain/ids';
+import type { Money } from '@/shared/domain/money.schema';
 
 import type {
   BudgetPeriod,
@@ -30,6 +31,7 @@ export interface BudgetPeriodRepository {
 export interface SubPeriodRepository {
   /** Saves these blocks as the period's Sub-Periods. */
   insert(budgetPeriodId: BudgetPeriodId, blocks: PeriodDates[]): void;
+  get(id: SubPeriodId): SubPeriod | null;
   /** The period's Sub-Periods, the earliest first. */
   list(budgetPeriodId: BudgetPeriodId): SubPeriod[];
   /** Removes all of the period's Sub-Periods. */
@@ -41,4 +43,25 @@ export type Repositories = {
   subPeriods: SubPeriodRepository;
 };
 
+/** What is recorded against Sub-Periods. */
+export interface SubPeriodTagRepository {
+  /** Whether any record, voided ones included, is tagged to a Sub-Period of this Budget Period. */
+  anyIn(budgetPeriodId: BudgetPeriodId): boolean;
+}
+
+/** The repositories needed to tell whether a period's split is locked. */
+export type SplitLockRepositories = Repositories & { subPeriodTags: SubPeriodTagRepository };
+
+/** What a Budget Period has spent. */
+export type PeriodSpending = {
+  /** Everything counted in the Budget Period, its Sub-Periods included. */
+  total: Money;
+  /** What is tagged to the whole month. */
+  wholeMonth: Money;
+  /** What is tagged to each Sub-Period of the period, zero when nothing is. */
+  subPeriods: ReadonlyMap<SubPeriodId, Money>;
+};
+
 export type UnitOfWork = SharedUnitOfWork<Repositories>;
+
+export type SplitLockUnitOfWork = SharedUnitOfWork<SplitLockRepositories>;

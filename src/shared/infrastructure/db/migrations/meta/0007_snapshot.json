@@ -1,0 +1,917 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "8db32420-ed3f-4756-a58a-875d2ad91f96",
+  "prevId": "05ca5201-0ab1-49da-b550-cd7ab967971e",
+  "tables": {
+    "budget_period": {
+      "name": "budget_period",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "month": {
+          "name": "month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "split": {
+          "name": "split",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "split_length": {
+          "name": "split_length",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "use_split_next_month": {
+          "name": "use_split_next_month",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_closed": {
+          "name": "is_closed",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "closed_date": {
+          "name": "closed_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "budget_period_month_year": {
+          "name": "budget_period_month_year",
+          "columns": [
+            "year",
+            "month"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "budget_period_month_in_year": {
+          "name": "budget_period_month_in_year",
+          "value": "\"budget_period\".\"month\" between 1 and 12"
+        },
+        "budget_period_split_known": {
+          "name": "budget_period_split_known",
+          "value": "\"budget_period\".\"split\" in ('Whole', 'Weekly', 'Daily', 'EveryFewDays')"
+        },
+        "budget_period_split_length": {
+          "name": "budget_period_split_length",
+          "value": "case when \"budget_period\".\"split\" = 'EveryFewDays'\n        then \"budget_period\".\"split_length\" is not null and \"budget_period\".\"split_length\" between 2 and 15\n        else \"budget_period\".\"split_length\" is null end"
+        },
+        "budget_period_use_split_boolean": {
+          "name": "budget_period_use_split_boolean",
+          "value": "\"budget_period\".\"use_split_next_month\" in (0, 1)"
+        },
+        "budget_period_is_closed_boolean": {
+          "name": "budget_period_is_closed_boolean",
+          "value": "\"budget_period\".\"is_closed\" in (0, 1)"
+        },
+        "budget_period_closed_date": {
+          "name": "budget_period_closed_date",
+          "value": "(\"budget_period\".\"is_closed\" = 1) = (\"budget_period\".\"closed_date\" is not null)"
+        }
+      }
+    },
+    "sub_period": {
+      "name": "sub_period",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "budget_period_id": {
+          "name": "budget_period_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "end_date": {
+          "name": "end_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "sub_period_budget_period_start": {
+          "name": "sub_period_budget_period_start",
+          "columns": [
+            "budget_period_id",
+            "start_date"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "sub_period_budget_period_id_budget_period_id_fk": {
+          "name": "sub_period_budget_period_id_budget_period_id_fk",
+          "tableFrom": "sub_period",
+          "tableTo": "budget_period",
+          "columnsFrom": [
+            "budget_period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "sub_period_dates_in_order": {
+          "name": "sub_period_dates_in_order",
+          "value": "\"sub_period\".\"start_date\" <= \"sub_period\".\"end_date\""
+        }
+      }
+    },
+    "discretionary_expense": {
+      "name": "discretionary_expense",
+      "columns": {
+        "outbound_id": {
+          "name": "outbound_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occasion": {
+          "name": "occasion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "discretionary_expense_outbound_id_outbound_transaction_id_fk": {
+          "name": "discretionary_expense_outbound_id_outbound_transaction_id_fk",
+          "tableFrom": "discretionary_expense",
+          "tableTo": "outbound_transaction",
+          "columnsFrom": [
+            "outbound_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "financial_out": {
+      "name": "financial_out",
+      "columns": {
+        "outbound_id": {
+          "name": "outbound_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "target_asset": {
+          "name": "target_asset",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "asset_type": {
+          "name": "asset_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "financial_out_outbound_id_outbound_transaction_id_fk": {
+          "name": "financial_out_outbound_id_outbound_transaction_id_fk",
+          "tableFrom": "financial_out",
+          "tableTo": "outbound_transaction",
+          "columnsFrom": [
+            "outbound_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "financial_out_asset_type_known": {
+          "name": "financial_out_asset_type_known",
+          "value": "\"financial_out\".\"asset_type\" in ('Savings', 'Stocks', 'Crypto', 'REITs', 'Insurance', 'Other')"
+        }
+      }
+    },
+    "outbound_transaction": {
+      "name": "outbound_transaction",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_date": {
+          "name": "transaction_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "wallet_id": {
+          "name": "wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "budget_period_id": {
+          "name": "budget_period_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sub_period_id": {
+          "name": "sub_period_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_voided": {
+          "name": "is_voided",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "voided_date": {
+          "name": "voided_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision_of_id": {
+          "name": "revision_of_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "outbound_transaction_wallet_id_wallet_id_fk": {
+          "name": "outbound_transaction_wallet_id_wallet_id_fk",
+          "tableFrom": "outbound_transaction",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "outbound_transaction_budget_period_id_budget_period_id_fk": {
+          "name": "outbound_transaction_budget_period_id_budget_period_id_fk",
+          "tableFrom": "outbound_transaction",
+          "tableTo": "budget_period",
+          "columnsFrom": [
+            "budget_period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "outbound_transaction_sub_period_id_sub_period_id_fk": {
+          "name": "outbound_transaction_sub_period_id_sub_period_id_fk",
+          "tableFrom": "outbound_transaction",
+          "tableTo": "sub_period",
+          "columnsFrom": [
+            "sub_period_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "outbound_transaction_revision_of_id_outbound_transaction_id_fk": {
+          "name": "outbound_transaction_revision_of_id_outbound_transaction_id_fk",
+          "tableFrom": "outbound_transaction",
+          "tableTo": "outbound_transaction",
+          "columnsFrom": [
+            "revision_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "outbound_transaction_type_known": {
+          "name": "outbound_transaction_type_known",
+          "value": "\"outbound_transaction\".\"type\" in ('Fixed', 'Variable', 'Discretionary', 'Financial')"
+        },
+        "outbound_transaction_amount_positive": {
+          "name": "outbound_transaction_amount_positive",
+          "value": "\"outbound_transaction\".\"amount\" > 0"
+        },
+        "outbound_transaction_one_period": {
+          "name": "outbound_transaction_one_period",
+          "value": "(\"outbound_transaction\".\"budget_period_id\" is null) <> (\"outbound_transaction\".\"sub_period_id\" is null)"
+        },
+        "outbound_transaction_is_voided_boolean": {
+          "name": "outbound_transaction_is_voided_boolean",
+          "value": "\"outbound_transaction\".\"is_voided\" in (0, 1)"
+        }
+      }
+    },
+    "variable_expense": {
+      "name": "variable_expense",
+      "columns": {
+        "outbound_id": {
+          "name": "outbound_id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_essential": {
+          "name": "is_essential",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "variable_expense_outbound_id_outbound_transaction_id_fk": {
+          "name": "variable_expense_outbound_id_outbound_transaction_id_fk",
+          "tableFrom": "variable_expense",
+          "tableTo": "outbound_transaction",
+          "columnsFrom": [
+            "outbound_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "variable_expense_is_essential_boolean": {
+          "name": "variable_expense_is_essential_boolean",
+          "value": "\"variable_expense\".\"is_essential\" in (0, 1)"
+        }
+      }
+    },
+    "app_settings": {
+      "name": "app_settings",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency_code": {
+          "name": "currency_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "app_settings_single_row": {
+          "name": "app_settings_single_row",
+          "value": "\"app_settings\".\"id\" = 1"
+        }
+      }
+    },
+    "ledger_entry": {
+      "name": "ledger_entry",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "posting_id": {
+          "name": "posting_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_kind": {
+          "name": "account_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "wallet_id": {
+          "name": "wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "account_name": {
+          "name": "account_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "ledger_entry_wallet": {
+          "name": "ledger_entry_wallet",
+          "columns": [
+            "wallet_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "ledger_entry_posting_id_ledger_posting_id_fk": {
+          "name": "ledger_entry_posting_id_ledger_posting_id_fk",
+          "tableFrom": "ledger_entry",
+          "tableTo": "ledger_posting",
+          "columnsFrom": [
+            "posting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ledger_entry_wallet_id_wallet_id_fk": {
+          "name": "ledger_entry_wallet_id_wallet_id_fk",
+          "tableFrom": "ledger_entry",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_entry_direction_known": {
+          "name": "ledger_entry_direction_known",
+          "value": "\"ledger_entry\".\"direction\" in ('Debit', 'Credit')"
+        },
+        "ledger_entry_amount_positive": {
+          "name": "ledger_entry_amount_positive",
+          "value": "\"ledger_entry\".\"amount\" > 0"
+        },
+        "ledger_entry_account_kind_known": {
+          "name": "ledger_entry_account_kind_known",
+          "value": "\"ledger_entry\".\"account_kind\" in ('Wallet', 'Income', 'Expense', 'Equity')"
+        },
+        "ledger_entry_account_name_known": {
+          "name": "ledger_entry_account_name_known",
+          "value": "\"ledger_entry\".\"account_name\" in ('Fixed', 'Variable', 'Discretionary', 'Financial', 'DebtPayment', 'Employment', 'Freelance', 'Passive', 'Liquidation', 'Windfall', 'TransferFee', 'OpeningBalanceEquity')"
+        },
+        "ledger_entry_wallet_or_account_name": {
+          "name": "ledger_entry_wallet_or_account_name",
+          "value": "(\"ledger_entry\".\"wallet_id\" is null) <> (\"ledger_entry\".\"account_name\" is null)"
+        },
+        "ledger_entry_wallet_kind": {
+          "name": "ledger_entry_wallet_kind",
+          "value": "(\"ledger_entry\".\"account_kind\" = 'Wallet') = (\"ledger_entry\".\"wallet_id\" is not null)"
+        }
+      }
+    },
+    "ledger_posting": {
+      "name": "ledger_posting",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_date": {
+          "name": "transaction_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_type": {
+          "name": "source_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remarks": {
+          "name": "remarks",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_date": {
+          "name": "created_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "ledger_posting_source_type_known": {
+          "name": "ledger_posting_source_type_known",
+          "value": "\"ledger_posting\".\"source_type\" in ('Inbound', 'Outbound', 'DebtPayment', 'Transfer', 'WalletOpening', 'Void')"
+        }
+      }
+    },
+    "transfer": {
+      "name": "transfer",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_wallet_id": {
+          "name": "from_wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_wallet_id": {
+          "name": "to_wallet_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "fee": {
+          "name": "fee",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "transaction_date": {
+          "name": "transaction_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "remarks": {
+          "name": "remarks",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "is_voided": {
+          "name": "is_voided",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "voided_date": {
+          "name": "voided_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "revision_of_id": {
+          "name": "revision_of_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "transfer_from_wallet_id_wallet_id_fk": {
+          "name": "transfer_from_wallet_id_wallet_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "from_wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transfer_to_wallet_id_wallet_id_fk": {
+          "name": "transfer_to_wallet_id_wallet_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "wallet",
+          "columnsFrom": [
+            "to_wallet_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transfer_revision_of_id_transfer_id_fk": {
+          "name": "transfer_revision_of_id_transfer_id_fk",
+          "tableFrom": "transfer",
+          "tableTo": "transfer",
+          "columnsFrom": [
+            "revision_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "transfer_amount_positive": {
+          "name": "transfer_amount_positive",
+          "value": "\"transfer\".\"amount\" > 0"
+        },
+        "transfer_fee_not_negative": {
+          "name": "transfer_fee_not_negative",
+          "value": "\"transfer\".\"fee\" >= 0"
+        },
+        "transfer_wallets_differ": {
+          "name": "transfer_wallets_differ",
+          "value": "\"transfer\".\"from_wallet_id\" <> \"transfer\".\"to_wallet_id\""
+        },
+        "transfer_is_voided_boolean": {
+          "name": "transfer_is_voided_boolean",
+          "value": "\"transfer\".\"is_voided\" in (0, 1)"
+        }
+      }
+    },
+    "wallet": {
+      "name": "wallet",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "wallet_type": {
+          "name": "wallet_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": true
+        }
+      },
+      "indexes": {
+        "wallet_active_name": {
+          "name": "wallet_active_name",
+          "columns": [
+            "name_key"
+          ],
+          "isUnique": true,
+          "where": "is_active = 1"
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "wallet_type_known": {
+          "name": "wallet_type_known",
+          "value": "\"wallet\".\"wallet_type\" in ('Cash', 'BankAccount', 'EWallet', 'Other', 'CreditCard')"
+        },
+        "wallet_is_active_boolean": {
+          "name": "wallet_is_active_boolean",
+          "value": "\"wallet\".\"is_active\" in (0, 1)"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}
