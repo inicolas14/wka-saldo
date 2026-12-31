@@ -1,0 +1,44 @@
+import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-of-work';
+import type { BudgetPeriodId } from '@/shared/domain/ids';
+
+import type {
+  BudgetPeriod,
+  CalendarMonth,
+  PeriodDates,
+  SplitChoice,
+  SubPeriod,
+} from '../domain/budget-period.schema';
+
+export type NewBudgetPeriod = Omit<BudgetPeriod, 'id' | 'isClosed' | 'closedDate'>;
+
+export interface BudgetPeriodRepository {
+  /** Saves a new open period. Throws when the month already has one. */
+  insert(period: NewBudgetPeriod): BudgetPeriodId;
+  get(id: BudgetPeriodId): BudgetPeriod | null;
+  /** Whether this month has a period. */
+  monthExists(month: CalendarMonth): boolean;
+  /** The period of the latest month before this one, or null when there is none. */
+  latestBefore(month: CalendarMonth): BudgetPeriod | null;
+  /** Every period, open ones before closed ones, each group with the latest month first. */
+  list(): BudgetPeriod[];
+  updateSplit(id: BudgetPeriodId, choice: SplitChoice): void;
+  updateUseSplitNextMonth(id: BudgetPeriodId, useSplitNextMonth: boolean): void;
+  /** Marks the period closed at this UTC timestamp. */
+  close(id: BudgetPeriodId, closedDate: string): void;
+}
+
+export interface SubPeriodRepository {
+  /** Saves these blocks as the period's Sub-Periods. */
+  insert(budgetPeriodId: BudgetPeriodId, blocks: PeriodDates[]): void;
+  /** The period's Sub-Periods, the earliest first. */
+  list(budgetPeriodId: BudgetPeriodId): SubPeriod[];
+  /** Removes all of the period's Sub-Periods. */
+  deleteAll(budgetPeriodId: BudgetPeriodId): void;
+}
+
+export type Repositories = {
+  budgetPeriods: BudgetPeriodRepository;
+  subPeriods: SubPeriodRepository;
+};
+
+export type UnitOfWork = SharedUnitOfWork<Repositories>;
