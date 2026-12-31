@@ -10,14 +10,16 @@ import { formatMonth } from '@/features/budgets-and-periods/ui/month';
 import type { Currency } from '@/shared/domain/currency';
 import { parseMoney, toAmountText } from '@/shared/domain/money';
 import { ZERO_MONEY } from '@/shared/domain/money.schema';
+import { isDueDay } from '@/shared/lib/day-due';
 import { toTransactionDate } from '@/shared/lib/local-date';
 import type { Result } from '@/shared/lib/result';
 import { AmountInput } from '@/shared/ui/amount-input';
 import { Choice } from '@/shared/ui/choice';
+import { toWholeNumber } from '@/shared/ui/digits-input';
 import { Field } from '@/shared/ui/form-field';
 
 import type { BillError } from '../application/add-bill';
-import { isDueDay, nextDueDate, nextDueMonths } from '../domain/bill.rules';
+import { nextDueDate, nextDueMonths } from '../domain/bill.rules';
 import {
   BILL_REPEATS,
   type Bill,
@@ -26,15 +28,12 @@ import {
 } from '../domain/bill.schema';
 import { NAME_REQUIRED, NAME_TAKEN } from './bill-name';
 import { BILL_REPEAT_LABELS } from './bill-repeat-labels';
+import { DUE_DAY_INVALID, DueDayField } from './due-day-field';
 
 const DUE_MONTH_REQUIRED = 'Choose the month it is next due.';
-const DUE_DAY_INVALID = 'Enter a day from 1 to 31.';
 
 /** Runs a check even while other fields are invalid. */
 const ALWAYS = () => true;
-
-/** The day typed, or null when nothing is. */
-const toDueDay = (text: string): number | null => (text === '' ? null : Number(text));
 
 const formSchema = z
   .object({
@@ -51,7 +50,7 @@ const formSchema = z
     message: NAME_REQUIRED,
     when: ALWAYS,
   })
-  .refine(({ dueDay }) => isDueDay(toDueDay(dueDay)), {
+  .refine(({ dueDay }) => isDueDay(toWholeNumber(dueDay)), {
     path: ['dueDay'],
     message: DUE_DAY_INVALID,
     when: ALWAYS,
@@ -138,7 +137,7 @@ export function BillForm({ currency, bill, onSubmit, onSaved }: BillFormProps) {
   });
   const [isSaved, setIsSaved] = useState(false);
   const [monthsBetween, dueDayText] = useWatch({ control, name: ['monthsBetween', 'dueDay'] });
-  const typedDay = toDueDay(dueDayText);
+  const typedDay = toWholeNumber(dueDayText);
   const dueMonths = nextDueMonths(
     monthsBetween,
     isDueDay(typedDay) ? typedDay : null,
@@ -154,7 +153,7 @@ export function BillForm({ currency, bill, onSubmit, onSaved }: BillFormProps) {
       monthsBetween: values.monthsBetween,
       // A month picked earlier counts only while it is still offered.
       dueMonth: dueMonths.some(({ month }) => month === values.dueMonth) ? values.dueMonth : null,
-      dueDay: toDueDay(values.dueDay),
+      dueDay: toWholeNumber(values.dueDay),
     });
     if (!result.ok) {
       const [field, message] = describeError(result.error);
@@ -230,18 +229,12 @@ export function BillForm({ currency, bill, onSubmit, onSaved }: BillFormProps) {
           control={control}
           name="dueDay"
           render={({ field }) => (
-            <Field label="Due day of the month" error={errors.dueDay?.message}>
-              <Input
-                aria-label="Due day"
-                placeholder="1 to 31"
-                keyboardType="number-pad"
-                value={field.value}
-                onChangeText={(text) => {
-                  if (/^\d{0,2}$/.test(text)) field.onChange(text);
-                }}
-                onBlur={field.onBlur}
-              />
-            </Field>
+            <DueDayField
+              value={field.value}
+              onChangeText={field.onChange}
+              onBlur={field.onBlur}
+              error={errors.dueDay?.message}
+            />
           )}
         />
 

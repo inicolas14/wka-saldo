@@ -1,23 +1,9 @@
 import { isSameMonth, monthOf } from '@/features/budgets-and-periods/domain/budget-period.rules';
 import type { CalendarMonth } from '@/features/budgets-and-periods/domain/budget-period.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
-import { dueDateIn } from '@/shared/lib/day-due';
+import { addMonths, dueDateIn, LAST_DUE_DAY } from '@/shared/lib/day-due';
 
 import type { BillSchedule, MonthsBetween } from './bill.schema';
-
-/** The latest day of a month a Bill can be due. */
-const LAST_DUE_DAY = 31;
-
-/** Whether this is a day of the month a Bill can be due: a whole number from 1 to 31. */
-export function isDueDay(day: number | null): day is number {
-  return day !== null && Number.isInteger(day) && day >= 1 && day <= LAST_DUE_DAY;
-}
-
-/** The month that many months after this one. */
-function addMonths({ month, year }: CalendarMonth, count: number): CalendarMonth {
-  const index = year * 12 + (month - 1) + count;
-  return { month: (index % 12) + 1, year: Math.floor(index / 12) };
-}
 
 /** The first date, on or after `today`, that the Bill is due. */
 export function nextDueDate(

@@ -1,8 +1,8 @@
 import type { BillId } from '@/shared/domain/ids';
 import { MAX_AMOUNT } from '@/shared/domain/money';
+import { isDueDay } from '@/shared/lib/day-due';
 import { err, ok, type Result } from '@/shared/lib/result';
 
-import { isDueDay } from '../domain/bill.rules';
 import type { CreateBill } from '../domain/bill.schema';
 import type { NewBill, UnitOfWork } from './ports';
 
