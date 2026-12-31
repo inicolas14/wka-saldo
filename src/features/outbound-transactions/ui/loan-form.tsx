@@ -20,7 +20,7 @@ import { DigitsInput, toWholeNumber } from '@/shared/ui/digits-input';
 import { Field } from '@/shared/ui/form-field';
 import { NameField } from '@/shared/ui/name-field';
 
-import type { LoanError } from '../application/add-loan';
+import type { LoanEditError } from '../application/change-loan';
 import {
   isInterestRate,
   isTerm,
@@ -33,6 +33,7 @@ import {
   RATE_UNITS,
   type CreateLoan,
   type InterestType,
+  type Loan,
   type LoanTerms,
   type RateUnit,
 } from '../domain/loan.schema';
@@ -48,6 +49,8 @@ const INTEREST_TYPE_REQUIRED = 'Choose the interest type.';
 const TERM_INVALID = `Enter a term from 1 to ${MAX_TERM} months.`;
 const OWED_REQUIRED = 'Enter the principal still owed.';
 const PAYMENT_REQUIRED = "Enter the lender's monthly payment.";
+const OWED_BELOW_PAID = 'This is less than the principal already paid on this Loan.';
+const TERM_BELOW_PAYMENTS = 'This is fewer than the payments already made on this Loan.';
 
 /** Runs a check even while other fields are invalid. */
 const ALWAYS = () => true;
@@ -126,8 +129,11 @@ const INTEREST_TYPE_OPTIONS = INTEREST_TYPES.map((type) => ({
   description: INTEREST_TYPE_DESCRIPTIONS[type],
 }));
 
-/** The message for a refused Loan, and the field it belongs under. */
-function describeError(error: LoanError): [keyof FormValues, string] {
+/**
+ * The message for a refused Loan, and the field it belongs under. `isPartway` says whether the
+ * principal still owed is asked.
+ */
+function describeError(error: LoanEditError, isPartway: boolean): [keyof FormValues, string] {
   switch (error) {
     case 'NameRequired':
       return ['name', NAME_REQUIRED];
@@ -160,6 +166,10 @@ function describeError(error: LoanError): [keyof FormValues, string] {
       return ['replacedPayment', AMOUNT_NOT_POSITIVE];
     case 'PaymentTooLarge':
       return ['replacedPayment', AMOUNT_TOO_LARGE];
+    case 'OwedBelowPaid':
+      return [isPartway ? 'owedWhenAdded' : 'principal', OWED_BELOW_PAID];
+    case 'TermBelowPaymentsMade':
+      return ['term', TERM_BELOW_PAYMENTS];
   }
 }
 
@@ -177,30 +187,10 @@ function typedTerms(
   return { principal, interestRate, rateUnit, term, interestType };
 }
 
-type LoanFormProps = {
-  currency: Currency;
-  onSubmit: (input: CreateLoan) => Result<unknown, LoanError>;
-  onSaved: () => void;
-};
-
-/**
- * The fields of a Loan with a Save button. The monthly payment the terms work out to is shown
- * once they are filled in, and can be replaced with the lender's figure or gone back to. With
- * payments already made, the principal still owed is asked too, filled in from the terms. A
- * refusal from `onSubmit` is shown under its field, and `onSaved` is called once the Loan is
- * saved.
- */
-export function LoanForm({ currency, onSubmit, onSaved }: LoanFormProps) {
-  const {
-    control,
-    handleSubmit,
-    setError,
-    setValue,
-    clearErrors,
-    formState: { errors },
-  } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
+/** The values the form starts with: those of the Loan being edited, or blank ones. */
+function startingValues(loan: Loan | undefined, decimals: number): FormValues {
+  if (!loan) {
+    return {
       name: '',
       lender: '',
       principal: '',
@@ -213,7 +203,57 @@ export function LoanForm({ currency, onSubmit, onSaved }: LoanFormProps) {
       paymentsMade: '',
       owedWhenAdded: null,
       replacedPayment: null,
-    },
+    };
+  }
+  const { paymentsMade, owedWhenAdded, replacedPayment } = loan;
+  const isCorrected =
+    paymentsMade > 0 && owedWhenAdded !== principalOwedAfter(loan, paymentsMade);
+  return {
+    name: loan.name,
+    lender: loan.lender ?? '',
+    principal: toAmountText(loan.principal, decimals),
+    interestRate: loan.interestRate,
+    rateUnit: loan.rateUnit,
+    term: String(loan.term),
+    interestType: loan.interestType,
+    startDate: loan.startDate,
+    dueDay: String(loan.dueDay),
+    paymentsMade: paymentsMade === 0 ? '' : String(paymentsMade),
+    owedWhenAdded: isCorrected ? toAmountText(owedWhenAdded, decimals) : null,
+    replacedPayment:
+      replacedPayment === null ? null : toAmountText(replacedPayment, decimals),
+  };
+}
+
+type LoanFormProps = {
+  currency: Currency;
+  /** The Loan being edited. Without one the fields start blank. */
+  loan?: Loan;
+  onSubmit: (input: CreateLoan) => Result<unknown, LoanEditError>;
+  onSaved: () => void;
+};
+
+/**
+ * The fields of a Loan with a Save button. The monthly payment the terms work out to is shown
+ * once they are filled in, and can be replaced with the lender's figure or gone back to. With
+ * payments already made, the principal still owed is asked too, filled in from the terms, or with
+ * the saved figure when the Loan being edited has one that differs from them and the payments
+ * made are unchanged. A refusal from
+ * `onSubmit` is shown under its field, and `onSaved` is called once the Loan is
+ * saved.
+ */
+export function LoanForm({ currency, loan, onSubmit, onSaved }: LoanFormProps) {
+  const starting = startingValues(loan, currency.decimals);
+  const {
+    control,
+    handleSubmit,
+    setError,
+    setValue,
+    clearErrors,
+    formState: { errors },
+  } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+    defaultValues: starting,
   });
   const [isSaved, setIsSaved] = useState(false);
   const [principal, interestRate, rateUnit, term, interestType, paymentsMade, replacedPayment] =
@@ -240,11 +280,13 @@ export function LoanForm({ currency, onSubmit, onSaved }: LoanFormProps) {
   const calculatedOwed = amountText(terms && principalOwedAfter(terms, paymentsMadeCount));
   const toAmount = (text: string) => parseMoney(text, currency.decimals) ?? ZERO_MONEY;
 
-  // A correction of the principal owed is dropped once the calculated figure changes.
+  // A correction of the principal owed typed here is dropped once the calculated figure changes.
+  // A saved correction shows for as long as the payments made are those it was saved with.
+  const savedCorrection = paymentsMade === starting.paymentsMade ? starting.owedWhenAdded : null;
   useEffect(() => {
-    setValue('owedWhenAdded', null);
+    setValue('owedWhenAdded', savedCorrection);
     clearErrors('owedWhenAdded');
-  }, [calculatedOwed, setValue, clearErrors]);
+  }, [calculatedOwed, savedCorrection, setValue, clearErrors]);
 
   const save = handleSubmit((values) => {
     if (isSaved) return;
@@ -266,7 +308,7 @@ export function LoanForm({ currency, onSubmit, onSaved }: LoanFormProps) {
         isPartway && values.owedWhenAdded !== null ? toAmount(values.owedWhenAdded) : null,
     });
     if (!result.ok) {
-      const [field, message] = describeError(result.error);
+      const [field, message] = describeError(result.error, isPartway);
       setError(field, { message });
       return;
     }

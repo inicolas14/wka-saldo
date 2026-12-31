@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { Button, Text, YStack } from 'tamagui';
 
@@ -20,16 +21,25 @@ type LoanDetailProps = {
   currency: Currency;
   onPay: () => void;
   onOpenPayment: (id: DebtPaymentId) => void;
+  /** Shown under the details. */
+  actions?: ReactNode;
 };
 
 /**
- * A Loan's name above what is owed, the payments left, the monthly payment and its terms, followed
- * by its payments in the order given. An unsettled Loan also shows whether this month's Installment
+ * A Loan's name above what is owed, the payments left, the monthly payment, its terms and
+ * `actions`, followed by its payments in the order given. An unsettled Loan also shows whether this month's Installment
  * is paid, the next due date and a button to pay it. A Settled one is marked as such, and shows the
  * month only when its Installment is paid. A lender left empty is not shown. Pressing a payment
  * opens it.
  */
-export function LoanDetail({ loan, payments, currency, onPay, onOpenPayment }: LoanDetailProps) {
+export function LoanDetail({
+  loan,
+  payments,
+  currency,
+  onPay,
+  onOpenPayment,
+  actions,
+}: LoanDetailProps) {
   const { name, lender, nextDueDate } = loan;
 
   return (
@@ -71,6 +81,7 @@ export function LoanDetail({ loan, payments, currency, onPay, onOpenPayment }: L
               Pay this Loan
             </Button>
           )}
+          {actions}
           <Text role="heading" pt={8} fontSize={18} fontWeight="700" color="color">
             Payments
           </Text>

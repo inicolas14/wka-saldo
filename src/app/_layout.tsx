@@ -42,6 +42,7 @@ function RootStack() {
         <Stack.Screen name="loans" options={{ title: 'Loans' }} />
         <Stack.Screen name="add-loan" options={{ title: 'Add a Loan' }} />
         <Stack.Screen name="loan/[id]" options={{ title: 'Loan' }} />
+        <Stack.Screen name="edit-loan/[id]" options={{ title: 'Edit Loan' }} />
         <Stack.Screen name="wallet/[id]" options={{ title: 'Wallet' }} />
         <Stack.Screen name="archived-wallets" options={{ title: 'Archived Wallets' }} />
         <Stack.Screen name="add-budget-period" options={{ title: 'Create a Budget Period' }} />
