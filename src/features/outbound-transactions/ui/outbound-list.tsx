@@ -1,13 +1,13 @@
 import type { ReactElement } from 'react';
-import { Pressable, SectionList, StyleSheet } from 'react-native';
-import { Button, Text, XStack, YStack } from 'tamagui';
+import { SectionList, StyleSheet } from 'react-native';
+import { Button, Text, YStack } from 'tamagui';
 
 import type { Currency } from '@/shared/domain/currency';
 import { formatMoney } from '@/shared/domain/money';
 import type { OutboundId } from '@/shared/domain/ids';
 import { formatTransactionDate } from '@/shared/lib/local-date';
+import { AmountRow } from '@/shared/ui/amount-row';
 import { Choice, type ChoiceOption } from '@/shared/ui/choice';
-import { MoneyText } from '@/shared/ui/money-text';
 
 import type { OutboundDay } from '../application/list-outbound';
 import type { ListedOutbound } from '../application/ports';
@@ -132,30 +132,15 @@ function OutboundRow({
   const typeLabel = OUTBOUND_TYPE_LABELS[type];
 
   return (
-    <Pressable
+    <AmountRow
       testID="transaction"
-      accessibilityRole="button"
+      title={name}
+      details={[`${typeLabel} · ${walletName}`]}
+      amount={amount}
+      currency={currency}
       accessibilityLabel={`${name}, ${typeLabel}, ${walletName}, ${formatMoney(amount, currency)}`}
-      onPress={onPress}>
-      <XStack
-        minH={48}
-        py={12}
-        gap={12}
-        items="center"
-        justify="space-between"
-        borderTopWidth={1}
-        borderColor="border-color">
-        <YStack flex={1} gap={2}>
-          <Text fontSize={16} color="color">
-            {name}
-          </Text>
-          <Text fontSize={14} color="color-8">
-            {typeLabel} · {walletName}
-          </Text>
-        </YStack>
-        <MoneyText amount={amount} currency={currency} fontSize={16} />
-      </XStack>
-    </Pressable>
+      onPress={onPress}
+    />
   );
 }
 
