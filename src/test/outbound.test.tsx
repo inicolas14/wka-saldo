@@ -1,0 +1,210 @@
+import { act, fireEvent } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { renderRouter, screen } from 'expo-router/testing-library';
+
+import { createBudgetPeriod } from '@/features/budgets-and-periods/application/create-budget-period';
+import { createUnitOfWork as createBudgetUnitOfWork } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { chooseCurrency } from '@/features/wallets-and-ledger/application/choose-currency';
+import { openWallet } from '@/features/wallets-and-ledger/application/open-wallet';
+import type { CreateWallet } from '@/features/wallets-and-ledger/domain/wallet.schema';
+import { createUnitOfWork } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import { MoneySchema } from '@/shared/domain/money.schema';
+import { TransactionDateSchema } from '@/shared/domain/transaction-date';
+import { openDatabase } from '@/shared/infrastructure/db/client';
+
+import { createTestDatabase } from './database';
+
+let database: Awaited<ReturnType<typeof createTestDatabase>>;
+
+jest.mock('@/shared/infrastructure/db/client', () => ({ openDatabase: jest.fn() }));
+
+/** The date the next opening of the date picker chooses. */
+let mockPickedDate: Date;
+
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const { Text } = jest.requireActual('react-native');
+  return function DateTimePicker({
+    onValueChange,
+  }: {
+    onValueChange: (event: unknown, date: Date) => void;
+  }) {
+    return <Text onPress={() => onValueChange({}, mockPickedDate)}>Pick a date</Text>;
+  };
+});
+
+beforeEach(async () => {
+  database = await createTestDatabase();
+  chooseCurrency(createUnitOfWork(database), 'PHP');
+  jest.mocked(openDatabase).mockReturnValue(database);
+  jest.useFakeTimers({ now: new Date(2026, 11, 15, 12) });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+});
+
+function addWallet(name: string, walletType: CreateWallet['walletType'], units: number) {
+  openWallet(createUnitOfWork(database), {
+    name,
+    walletType,
+    openingBalance: MoneySchema.parse(units),
+    openingDate: TransactionDateSchema.parse('2026-12-01'),
+  });
+}
+
+function addDecember() {
+  createBudgetPeriod(createBudgetUnitOfWork(database), {
+    month: 12,
+    year: 2026,
+    split: 'Whole',
+    splitLength: null,
+    useSplitNextMonth: false,
+  });
+}
+
+const openTransactionsTab = () => renderRouter('./src/app', { initialUrl: '/transactions' });
+
+const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+
+const type = (label: string, text: string) =>
+  fireEvent.changeText(screen.getByLabelText(label), text);
+
+const choose = (name: string) => fireEvent.press(screen.getByRole('radio', { name }));
+
+async function chooseDate(date: Date) {
+  mockPickedDate = date;
+  await press(/^Date, /);
+  await fireEvent.press(screen.getByText('Pick a date'));
+}
+
+/** What a screen reader calls each listed transaction, top to bottom. */
+const listedTransactions = () =>
+  screen.getAllByTestId('transaction').map((row) => row.props.accessibilityLabel);
+
+test('the user records a Variable Expense and sees it in the list and its Wallet', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember();
+  await openTransactionsTab();
+
+  expect(await screen.findByText(/Record the money you spend here/)).toBeOnTheScreen();
+
+  await press('Add a transaction');
+
+  expect(screen).toHavePathname('/add-transaction');
+  expect(screen.getByRole('checkbox', { name: 'Essential' })).toBeChecked();
+  expect(screen.getByRole('button', { name: 'Date, Tue Dec 15 2026' })).toBeOnTheScreen();
+  expect(screen.getByRole('radio', { name: 'Budget Period December 2026' })).toBeChecked();
+  expect(screen.getByText(/can't be edited yet/)).toBeOnTheScreen();
+
+  await type('Name', 'Groceries');
+  await type('Merchant', 'SM');
+  await choose('Wallet GCash');
+  await type('Amount', '350.50');
+
+  expect(screen.getByText('GCash will have ₱1,649.50 left.')).toBeOnTheScreen();
+
+  await press('Save');
+
+  expect(screen).toHavePathname('/transactions');
+  expect(screen.getByRole('heading', { name: 'Tue Dec 15 2026' })).toBeOnTheScreen();
+  expect(listedTransactions()).toEqual(['Groceries, Variable, GCash, ₱350.50']);
+
+  await act(() => router.navigate('/wallets'));
+  await press(/^GCash/);
+
+  expect(screen.getByText('Outbound Transaction')).toBeOnTheScreen();
+  expect(screen.getByText('−₱350.50')).toBeOnTheScreen();
+  expect(screen.getByText('₱1,649.50')).toBeOnTheScreen();
+});
+
+test('with no Budget Period the form explains that one is needed and offers it', async () => {
+  addWallet('Visa', 'CreditCard', 100000);
+  await openTransactionsTab();
+  await press('Add a transaction');
+
+  expect(screen.getByText(/none is open/)).toBeOnTheScreen();
+  await type('Name', 'Dinner');
+  await choose('Wallet Visa');
+  await type('Amount', '500');
+  expect(screen.getByText('You will owe ₱1,500.00 on Visa.')).toBeOnTheScreen();
+
+  await press('Save');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose a Budget Period.');
+
+  await press('Create a Budget Period');
+  expect(screen).toHavePathname('/add-budget-period');
+  await press('Save');
+
+  // Everything typed is kept, and the new period is suggested.
+  expect(screen).toHavePathname('/add-transaction');
+  expect(screen.getByLabelText('Name')).toHaveDisplayValue('Dinner');
+  expect(screen.getByLabelText('Amount')).toHaveDisplayValue('500');
+  expect(screen.getByRole('radio', { name: 'Budget Period December 2026' })).toBeChecked();
+  expect(screen.queryByText('Choose a Budget Period.')).not.toBeOnTheScreen();
+
+  await press('Save');
+
+  expect(listedTransactions()).toEqual(['Dinner, Variable, Visa, ₱500.00']);
+});
+
+test('the suggested period follows the date until the user picks one', async () => {
+  addWallet('GCash', 'EWallet', 200000);
+  addDecember();
+  await openTransactionsTab();
+  await press('Add a transaction');
+  const december = () => screen.getByRole('radio', { name: 'Budget Period December 2026' });
+
+  await chooseDate(new Date(2026, 10, 30));
+
+  // No open period contains the date, so nothing is suggested.
+  expect(december()).not.toBeChecked();
+  expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+
+  await chooseDate(new Date(2026, 11, 3));
+  expect(december()).toBeChecked();
+
+  await choose('Budget Period December 2026');
+  await chooseDate(new Date(2026, 10, 30));
+
+  expect(december()).toBeChecked();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'This date is outside December 2026. You can still save it there.',
+  );
+
+  await type('Name', 'Fare');
+  await choose('Wallet GCash');
+  await type('Amount', '20');
+  await press('Save');
+
+  expect(screen.getByRole('heading', { name: 'Mon Nov 30 2026' })).toBeOnTheScreen();
+});
+
+test('a refused entry names the problem and keeps everything typed', async () => {
+  addWallet('GCash', 'EWallet', 10000);
+  addDecember();
+  await openTransactionsTab();
+  await press('Add a transaction');
+
+  await press('Save');
+
+  expect(screen.getByText('Enter a name.')).toBeOnTheScreen();
+  expect(screen.getByText('Choose a Wallet.')).toBeOnTheScreen();
+
+  await type('Name', 'Shoes');
+  await choose('Wallet GCash');
+  await press('Save');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount above zero.');
+
+  await type('Amount', '115');
+  expect(screen.getByText('GCash would be short by ₱15.00.')).toHaveProp('role', 'alert');
+  await press('Save');
+
+  expect(screen.getByText('GCash would go below zero. It is short by ₱15.00.')).toHaveProp(
+    'role',
+    'alert',
+  );
+  expect(screen.getByLabelText('Name')).toHaveDisplayValue('Shoes');
+  expect(screen.getByLabelText('Amount')).toHaveDisplayValue('115');
+});
