@@ -8,6 +8,7 @@ import type { UnitOfWork as SharedUnitOfWork } from '@/shared/application/unit-o
 import type {
   BillId,
   BudgetPeriodId,
+  LoanId,
   OutboundId,
   SubPeriodId,
   WalletId,
@@ -16,6 +17,7 @@ import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
 import type { Bill } from '../domain/bill.schema';
+import type { Loan } from '../domain/loan.schema';
 import type { AssetType, OutboundType } from '../domain/outbound.schema';
 import type { PeriodTag, SpendingScope } from '../domain/tagging.rules';
 
@@ -108,10 +110,23 @@ export interface BillRepository {
   get(id: BillId): Bill | null;
 }
 
+/** A Loan to save. */
+export type NewLoan = Omit<Loan, 'id'>;
+
+export interface LoanRepository {
+  insert(loan: NewLoan): LoanId;
+  /** The Loans with this name, ignoring case. */
+  listNamed(name: string): Loan[];
+  /** Every Loan. */
+  list(): Loan[];
+  get(id: LoanId): Loan | null;
+}
+
 export type Repositories = WalletRepositories &
   SplitLockRepositories & {
     outbound: OutboundRepository;
     bills: BillRepository;
+    loans: LoanRepository;
   };
 
 export type UnitOfWork = SharedUnitOfWork<Repositories>;

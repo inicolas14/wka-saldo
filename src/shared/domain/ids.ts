@@ -17,3 +17,6 @@ export type OutboundId = z.infer<typeof OutboundIdSchema>;
 
 export const BillIdSchema = z.number().int().positive().brand<"BillId">();
 export type BillId = z.infer<typeof BillIdSchema>;
+
+export const LoanIdSchema = z.number().int().positive().brand<"LoanId">();
+export type LoanId = z.infer<typeof LoanIdSchema>;

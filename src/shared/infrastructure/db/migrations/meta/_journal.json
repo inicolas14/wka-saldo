@@ -71,6 +71,13 @@
       "when": 1798693130851,
       "tag": "0009_magenta_namora",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798694229668,
+      "tag": "0010_cloudy_medusa",
+      "breakpoints": true
     }
   ]
 }
