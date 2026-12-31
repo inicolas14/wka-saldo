@@ -1,0 +1,19 @@
+import { createRepositories as createPeriodRepositories } from '@/features/budgets-and-periods/infrastructure/unit-of-work';
+import { createRepositories as createWalletRepositories } from '@/features/wallets-and-ledger/infrastructure/unit-of-work';
+import type { Database } from '@/shared/infrastructure/db/database';
+import { createDatabaseUnitOfWork } from '@/shared/infrastructure/db/unit-of-work';
+
+import type { Repositories, UnitOfWork } from '../application/ports';
+import { createOutboundRepository } from './outbound.repository';
+
+export function createRepositories(database: Database): Repositories {
+  return {
+    ...createWalletRepositories(database),
+    ...createPeriodRepositories(database),
+    outbound: createOutboundRepository(database),
+  };
+}
+
+export function createUnitOfWork(database: Database): UnitOfWork {
+  return createDatabaseUnitOfWork(database, createRepositories);
+}
