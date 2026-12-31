@@ -265,7 +265,8 @@ type OutboundFormProps = {
  * has a principal and an interest in place of the amount, both filled with the suggested parts when
  * a Loan is chosen, and with no Loans `onAddLoan` is offered. With `initialLoan` the form starts as
  * a payment of it. A refusal from `onSubmit` is shown on the fields, and `onSaved` is called once
- * it is saved.
+ * it is saved. A refusal about the Wallet takes the place of the preview until the Wallet or the
+ * amount spent changes.
  */
 export function OutboundForm({
   currency,
@@ -332,8 +333,13 @@ export function OutboundForm({
   const tag = pickedTag ?? suggestedTag(periods, date);
   const toAmount = (text: string): Money => parseMoney(text, currency.decimals) ?? ZERO_MONEY;
   const paid = addMoney(toAmount(principal), toAmount(interest));
+  const spent = type === 'DebtPayment' ? paid : toAmount(amount);
   // Removes the period's error whenever the chosen or suggested period changes.
   useEffect(() => clearErrors('tag'), [tag?.budgetPeriodId, tag?.subPeriodId, clearErrors]);
+  // Removes the chosen Wallet's error whenever the Wallet or the amount spent changes.
+  useEffect(() => {
+    if (walletId !== null) clearErrors('walletId');
+  }, [walletId, spent, clearErrors]);
 
   const save = handleSubmit((values) => {
     if (isSaved || values.type === null) return;
@@ -554,19 +560,16 @@ export function OutboundForm({
                   label="Wallet"
                   wallets={wallets}
                   value={field.value}
-                  onChange={(id) => {
-                    clearErrors('walletId');
-                    field.onChange(id);
-                  }}
+                  onChange={field.onChange}
                   error={errors.walletId?.message}
                 />
               )}
             />
-            {!isSaved && (
+            {!isSaved && !errors.walletId && (
               <SpendingPreview
                 type={type}
                 walletId={walletId}
-                amount={type === 'DebtPayment' ? paid : toAmount(amount)}
+                amount={spent}
                 currency={currency}
               />
             )}

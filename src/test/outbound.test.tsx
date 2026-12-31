@@ -312,6 +312,27 @@ test('a refused entry names the problem and keeps everything typed', async () =>
   expect(screen.getByLabelText('Amount')).toHaveDisplayValue('115');
 });
 
+test('a shortfall is shown once, and goes away when the amount is corrected', async () => {
+  addWallet('GCash', 'EWallet', 10000);
+  addDecember();
+  await openTransactionsTab();
+  await press('Add a transaction');
+  await choose(/^Type Discretionary/);
+  await type('Name', 'Shoes');
+  await choose('Wallet GCash');
+  await type('Amount', '115');
+
+  await press('Save');
+
+  expect(screen.getByText('GCash would go below zero. It is short by ₱15.00.')).toBeOnTheScreen();
+  expect(screen.queryByText(/would be short by/)).not.toBeOnTheScreen();
+
+  await type('Amount', '30');
+
+  expect(screen.queryByText(/short by/)).not.toBeOnTheScreen();
+  expect(screen.getByText('GCash will have ₱70.00 left.')).toBeOnTheScreen();
+});
+
 test('the type comes first, and switching it keeps the amount, Wallet, date and period', async () => {
   addWallet('GCash', 'EWallet', 200000);
   addDecember();
