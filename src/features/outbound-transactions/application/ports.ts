@@ -28,6 +28,7 @@ type NewSharedFields = {
 
 /** The type of a transaction to save and the details that type has. */
 export type NewTypeDetails =
+  | { type: 'Fixed'; billId: BillId }
   | { type: 'Variable'; name: string; merchant: string | null; isEssential: boolean }
   | { type: 'Discretionary'; name: string; occasion: string | null }
   | { type: 'Financial'; targetAsset: string; assetType: AssetType };
@@ -38,7 +39,7 @@ export type NewOutbound = NewSharedFields & NewTypeDetails;
 export type ListedOutbound = {
   id: OutboundId;
   type: OutboundType;
-  /** The name entered, or a Financial Out's target asset. */
+  /** The name entered, a Fixed Expense's Bill, or a Financial Out's target asset. */
   name: string;
   walletName: string;
   amount: Money;
@@ -77,6 +78,8 @@ export interface OutboundRepository {
   list(type?: OutboundType): ListedOutbound[];
   /** The transactions of this part of the spending that are not voided, ordered as `list` is. */
   listWithin(scope: SpendingScope): ListedOutbound[];
+  /** The payments of this Bill that are not voided, ordered as `list` is. */
+  listForBill(billId: BillId): ListedOutbound[];
   /**
    * The totals of the transactions counted in this Budget Period that are not voided, one for each
    * tag that has any.

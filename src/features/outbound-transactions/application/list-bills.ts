@@ -2,13 +2,13 @@ import { datedBill, type DatedBill } from './get-bill';
 import type { Repositories } from './ports';
 
 /**
- * The active Bills with their next due dates as of `now`, the soonest first and those due the
- * same day by name.
+ * The active Bills with where their payments leave them as of `now`, the soonest next due date
+ * first and those due the same day by name.
  */
-export function listBills({ bills }: Repositories, now: Date = new Date()): DatedBill[] {
-  return bills
+export function listBills(repositories: Repositories, now: Date = new Date()): DatedBill[] {
+  return repositories.bills
     .listActive()
-    .map((bill) => datedBill(bill, now))
+    .map((bill) => datedBill(repositories, bill, now))
     .sort(
       (first, second) =>
         first.nextDueDate.localeCompare(second.nextDueDate) ||

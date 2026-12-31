@@ -4,7 +4,13 @@ import { check, integer, sqliteTable, text, type AnySQLiteColumn } from 'drizzle
 import { budgetPeriod } from '@/features/budgets-and-periods/infrastructure/budget-period.table';
 import { subPeriod } from '@/features/budgets-and-periods/infrastructure/sub-period.table';
 import { wallet } from '@/features/wallets-and-ledger/infrastructure/wallet.table';
-import type { BudgetPeriodId, OutboundId, SubPeriodId, WalletId } from '@/shared/domain/ids';
+import type {
+  BillId,
+  BudgetPeriodId,
+  OutboundId,
+  SubPeriodId,
+  WalletId,
+} from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 import { oneOf } from '@/shared/infrastructure/db/one-of';
@@ -15,6 +21,7 @@ import {
   type AssetType,
   type OutboundType,
 } from '../domain/outbound.schema';
+import { bill } from './bill.table';
 
 export const outboundTransaction = sqliteTable(
   'outbound_transaction',
@@ -60,6 +67,15 @@ const detailOwnerId = () =>
     .primaryKey()
     .references(() => outboundTransaction.id)
     .$type<OutboundId>();
+
+/** The details of a Fixed Expense: the Bill it pays. */
+export const fixedExpense = sqliteTable('fixed_expense', {
+  outboundId: detailOwnerId(),
+  billId: integer('bill_id')
+    .notNull()
+    .references(() => bill.id)
+    .$type<BillId>(),
+});
 
 /** The details of a Variable Expense. */
 export const variableExpense = sqliteTable(

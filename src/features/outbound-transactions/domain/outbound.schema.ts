@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import type { WalletId } from '@/shared/domain/ids';
+import type { BillId, WalletId } from '@/shared/domain/ids';
 import type { Money } from '@/shared/domain/money.schema';
 import type { TransactionDate } from '@/shared/domain/transaction-date';
 
@@ -31,6 +31,12 @@ type CreateSharedFields = {
   tag: PeriodTag | null;
 };
 
+export type CreateFixedExpense = CreateSharedFields & {
+  type: 'Fixed';
+  /** The Bill being paid, or null when none is chosen. */
+  billId: BillId | null;
+};
+
 export type CreateVariableExpense = CreateSharedFields & {
   type: 'Variable';
   name: string;
@@ -52,6 +58,7 @@ export type CreateFinancialOut = CreateSharedFields & {
 };
 
 export type CreateOutbound =
+  | CreateFixedExpense
   | CreateVariableExpense
   | CreateDiscretionaryExpense
   | CreateFinancialOut;

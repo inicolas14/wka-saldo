@@ -8,6 +8,7 @@ export const OUTBOUND_TYPE_LABELS: Record<OutboundType, string> = {
 };
 
 const DESCRIPTIONS: Record<RecordableType, string> = {
+  Fixed: 'A Bill you pay regularly, such as rent, electricity or a subscription.',
   Variable: 'A regular part of life, such as groceries, transport or usual meals.',
   Discretionary: 'An occasional want, such as shopping, leisure or entertainment.',
   Financial: 'Money put into savings or investments kept outside Saldo.',

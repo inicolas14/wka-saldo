@@ -64,6 +64,13 @@
       "when": 1798692693709,
       "tag": "0008_flaky_vampiro",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798693130851,
+      "tag": "0009_magenta_namora",
+      "breakpoints": true
     }
   ]
 }

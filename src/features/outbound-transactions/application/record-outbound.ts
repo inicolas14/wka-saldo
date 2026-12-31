@@ -11,6 +11,7 @@ import type { PeriodTag } from '../domain/tagging.rules';
 import type { NewOutbound, NewTypeDetails, Repositories, UnitOfWork } from './ports';
 
 export type OutboundError =
+  | 'BillRequired'
   | 'NameRequired'
   | 'TargetAssetRequired'
   | 'AssetTypeRequired'
@@ -72,6 +73,11 @@ function taggedPeriod(
 /** The details of the input's type with their text trimmed, or the missing required one. */
 function checkDetails(input: CreateOutbound): Result<NewTypeDetails, OutboundError> {
   switch (input.type) {
+    case 'Fixed': {
+      const { type, billId } = input;
+      if (billId === null) return err('BillRequired');
+      return ok({ type, billId });
+    }
     case 'Variable': {
       const { type, isEssential } = input;
       const name = input.name.trim();

@@ -7,8 +7,8 @@ import { z } from 'zod';
 
 import { describePostingError } from '@/features/wallets-and-ledger/ui/posting-error';
 import type { Currency } from '@/shared/domain/currency';
-import type { WalletId } from '@/shared/domain/ids';
-import { parseMoney } from '@/shared/domain/money';
+import type { BillId, WalletId } from '@/shared/domain/ids';
+import { parseMoney, toAmountText } from '@/shared/domain/money';
 import { ZERO_MONEY, type Money } from '@/shared/domain/money.schema';
 import { TransactionDateSchema } from '@/shared/domain/transaction-date';
 import { toTransactionDate } from '@/shared/lib/local-date';
@@ -25,6 +25,7 @@ import {
 } from '@/shared/ui/wallet-picker';
 
 import type { OutboundError } from '../application/record-outbound';
+import type { Bill } from '../domain/bill.schema';
 import {
   AssetTypeSchema,
   type AssetType,
@@ -32,14 +33,20 @@ import {
   type RecordableType,
 } from '../domain/outbound.schema';
 import { suggestedTag, type PeriodTag, type TaggablePeriod } from '../domain/tagging.rules';
+import { BillField } from './bill-field';
 import { RECORDABLE_TYPES } from './outbound-type-labels';
+import { PaidBillNote } from './paid-bill-note';
 import { PeriodField } from './period-field';
 import { SpendingPreview } from './spending-preview';
 
+const BILL_REQUIRED = 'Choose a Bill.';
 const NAME_REQUIRED = 'Enter a name.';
 const TARGET_ASSET_REQUIRED = 'Enter where the money went.';
 const ASSET_TYPE_REQUIRED = 'Choose an asset type.';
 const PERIOD_REQUIRED = 'Choose a Budget Period.';
+
+/** Whether a transaction of this type has a name the user enters. */
+const hasName = (type: RecordableType | null) => type === 'Variable' || type === 'Discretionary';
 
 /** Runs a check even while other fields are invalid. */
 const ALWAYS = () => true;
@@ -48,6 +55,7 @@ const formSchema = z
   .object({
     /** Null until the user picks a type. */
     type: z.custom<RecordableType | null>(),
+    billId: z.custom<BillId | null>(),
     name: z.string(),
     merchant: z.string(),
     isEssential: z.boolean(),
@@ -60,7 +68,12 @@ const formSchema = z
     /** The Budget Period or Sub-Period the user picked, or null while the choice follows the date. */
     tag: z.custom<PeriodTag | null>(),
   })
-  .refine(({ type, name }) => type === 'Financial' || name.trim() !== '', {
+  .refine(({ type, billId }) => type !== 'Fixed' || billId !== null, {
+    path: ['billId'],
+    message: BILL_REQUIRED,
+    when: ALWAYS,
+  })
+  .refine(({ type, name }) => !hasName(type) || name.trim() !== '', {
     path: ['name'],
     message: NAME_REQUIRED,
     when: ALWAYS,
@@ -128,6 +141,8 @@ function TextField({
 function describeError(error: OutboundError, currency: Currency): [FailedField, string] {
   if (typeof error !== 'string') return ['walletId', describePostingError(error, currency)];
   switch (error) {
+    case 'BillRequired':
+      return ['billId', BILL_REQUIRED];
     case 'NameRequired':
       return ['name', NAME_REQUIRED];
     case 'TargetAssetRequired':
@@ -155,53 +170,67 @@ type OutboundFormProps = {
   wallets: { id: WalletId; name: string }[];
   /** The Budget Periods spending can be counted against. */
   periods: TaggablePeriod[];
+  /** The Bills a Fixed Expense can pay. */
+  bills: Bill[];
+  /** A Bill the form starts out paying. */
+  initialBill?: Bill;
   onSubmit: (input: CreateOutbound) => Result<unknown, OutboundError>;
   onCreatePeriod: () => void;
+  onAddBill: () => void;
   onSaved: () => void;
 };
 
 /**
  * The fields of a new transaction: its type, then once one is chosen the fields of that type and
  * those shared by all. Changing the type keeps the shared ones. The Budget Period or Sub-Period
- * follows the date until the user picks one, and with none open `onCreatePeriod` is offered. A
- * refusal from `onSubmit` is shown on the fields, and `onSaved` is called once it is saved.
+ * follows the date until the user picks one, and with none open `onCreatePeriod` is offered.
+ * Choosing a Bill for a Fixed Expense puts its usual amount in the amount, and with no Bills
+ * `onAddBill` is offered. With `initialBill` the form starts as a payment of it. A refusal from
+ * `onSubmit` is shown on the fields, and `onSaved` is called once it is saved.
  */
 export function OutboundForm({
   currency,
   wallets,
   periods,
+  bills,
+  initialBill,
   onSubmit,
   onCreatePeriod,
+  onAddBill,
   onSaved,
 }: OutboundFormProps) {
+  const usualAmountText = (bill: Bill) => toAmountText(bill.usualAmount, currency.decimals);
   const {
     control,
     handleSubmit,
     setError,
     clearErrors,
+    setValue,
     formState: { errors },
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      type: null,
+      type: initialBill ? 'Fixed' : null,
+      billId: initialBill?.id ?? null,
       name: '',
       merchant: '',
       isEssential: true,
       occasion: '',
       targetAsset: '',
       assetType: null,
-      amount: '',
+      amount: initialBill ? usualAmountText(initialBill) : '',
       walletId: null,
       transactionDate: toTransactionDate(new Date()),
       tag: null,
     },
   });
   const [isSaved, setIsSaved] = useState(false);
-  const [type, walletId, amount, transactionDate, pickedTag] = useWatch({
+  const [type, billId, walletId, amount, transactionDate, pickedTag] = useWatch({
     control,
-    name: ['type', 'walletId', 'amount', 'transactionDate', 'tag'],
+    name: ['type', 'billId', 'walletId', 'amount', 'transactionDate', 'tag'],
   });
 
+  const chosenBill = bills.find((bill) => bill.id === billId);
   const date = TransactionDateSchema.parse(transactionDate);
   const tag = pickedTag ?? suggestedTag(periods, date);
   const toAmount = (text: string): Money => parseMoney(text, currency.decimals) ?? ZERO_MONEY;
@@ -250,7 +279,31 @@ export function OutboundForm({
 
         {type !== null && (
           <>
-            {type !== 'Financial' && (
+            {type === 'Fixed' && (
+              <>
+                <Controller
+                  control={control}
+                  name="billId"
+                  render={({ field }) => (
+                    <BillField
+                      bills={bills}
+                      billId={field.value}
+                      error={errors.billId?.message}
+                      onChange={(bill) => {
+                        if (bill.id === field.value) return;
+                        clearErrors(['billId', 'amount']);
+                        field.onChange(bill.id);
+                        setValue('amount', usualAmountText(bill));
+                      }}
+                      onAddBill={onAddBill}
+                    />
+                  )}
+                />
+                {!isSaved && chosenBill && <PaidBillNote bill={chosenBill} paidOn={date} />}
+              </>
+            )}
+
+            {hasName(type) && (
               <TextField
                 control={control}
                 name="name"

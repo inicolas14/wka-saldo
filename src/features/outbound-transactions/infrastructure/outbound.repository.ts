@@ -9,21 +9,23 @@ import type { Database } from '@/shared/infrastructure/db/database';
 
 import type { NewOutbound, OutboundRepository } from '../application/ports';
 import type { SpendingScope } from '../domain/tagging.rules';
+import { bill } from './bill.table';
 import {
   discretionaryExpense,
   financialOut,
+  fixedExpense,
   outboundTransaction,
   variableExpense,
 } from './outbound.table';
 
 /**
- * The columns of a listed transaction, from the transaction joined to its Wallet and to the
- * details of a Financial Out.
+ * The columns of a listed transaction, from the transaction joined to its Wallet, to the Bill of
+ * a Fixed Expense and to the details of a Financial Out.
  */
 const listedColumns = {
   id: outboundTransaction.id,
   type: outboundTransaction.type,
-  name: sql<string>`coalesce(${outboundTransaction.name}, ${financialOut.targetAsset})`,
+  name: sql<string>`coalesce(${outboundTransaction.name}, ${bill.name}, ${financialOut.targetAsset})`,
   walletName: wallet.name,
   amount: outboundTransaction.amount,
   date: outboundTransaction.transactionDate,
@@ -32,6 +34,11 @@ const listedColumns = {
 /** Saves the details of a transaction's type under its id. */
 function insertDetails(database: Database, outboundId: OutboundId, outbound: NewOutbound): void {
   switch (outbound.type) {
+    case 'Fixed': {
+      const { billId } = outbound;
+      database.insert(fixedExpense).values({ outboundId, billId }).run();
+      return;
+    }
     case 'Variable': {
       const { merchant, isEssential } = outbound;
       database.insert(variableExpense).values({ outboundId, merchant, isEssential }).run();
@@ -56,6 +63,8 @@ function listWhere(database: Database, condition: SQL | undefined) {
     .select(listedColumns)
     .from(outboundTransaction)
     .innerJoin(wallet, eq(wallet.id, outboundTransaction.walletId))
+    .leftJoin(fixedExpense, eq(fixedExpense.outboundId, outboundTransaction.id))
+    .leftJoin(bill, eq(bill.id, fixedExpense.billId))
     .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))
     .where(and(eq(outboundTransaction.isVoided, false), condition))
     .orderBy(desc(outboundTransaction.transactionDate), desc(outboundTransaction.id))
@@ -88,7 +97,7 @@ export function createOutboundRepository(database: Database): OutboundRepository
   return {
     insert: (outbound) => {
       const { type, amount, walletId, transactionDate, tag } = outbound;
-      const name = outbound.type === 'Financial' ? null : outbound.name;
+      const name = 'name' in outbound ? outbound.name : null;
       const { id } = database
         .insert(outboundTransaction)
         .values({ type, name, amount, walletId, transactionDate, ...tag })
@@ -99,6 +108,7 @@ export function createOutboundRepository(database: Database): OutboundRepository
     },
     list: (type) => listWhere(database, type && eq(outboundTransaction.type, type)),
     listWithin: (scope) => listWhere(database, inScope(database, scope)),
+    listForBill: (billId) => listWhere(database, eq(fixedExpense.billId, billId)),
     totalsByTag: (budgetPeriodId) =>
       database
         .select({
@@ -132,6 +142,8 @@ export function createOutboundRepository(database: Database): OutboundRepository
             sql`coalesce(${outboundTransaction.budgetPeriodId}, ${subPeriod.budgetPeriodId})`,
           ),
         )
+        .leftJoin(fixedExpense, eq(fixedExpense.outboundId, outboundTransaction.id))
+        .leftJoin(bill, eq(bill.id, fixedExpense.billId))
         .leftJoin(variableExpense, eq(variableExpense.outboundId, outboundTransaction.id))
         .leftJoin(discretionaryExpense, eq(discretionaryExpense.outboundId, outboundTransaction.id))
         .leftJoin(financialOut, eq(financialOut.outboundId, outboundTransaction.id))

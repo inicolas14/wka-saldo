@@ -55,6 +55,8 @@ test('an added Bill is listed with its name, usual amount and next due date', as
       dueMonth: null,
       dueDay: 20,
       isActive: true,
+      currentDueMonth: { month: 3, year: 2026 },
+      isPaid: false,
       nextDueDate: '2026-03-20',
     },
   ]);
